@@ -1,0 +1,43 @@
+name: charts-cpu
+
+run-name: charts cpu ${{ inputs.job }}
+
+# Animated chart / map inserts (PIL + ffmpeg) for long episodes. Input = private R2 s2work/cinekit/assemble/_vis/<story>/jobs/<job>.py. Uses CF_R2_* secrets.
+
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: 'job name, e.g. delim_charts_0', required: true }
+      story: { description: 'story folder under _vis', required: true }
+
+env:
+  CF_R2_ENDPOINT: ${{ secrets.CF_R2_ENDPOINT }}
+  CF_R2_ACCESS_KEY_ID: ${{ secrets.CF_R2_ACCESS_KEY_ID }}
+  CF_R2_SECRET_ACCESS_KEY: ${{ secrets.CF_R2_SECRET_ACCESS_KEY }}
+  JOB: ${{ inputs.job }}
+  STORY: ${{ inputs.story }}
+  PYTHONUNBUFFERED: '1'
+
+jobs:
+  charts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: install
+        run: |
+          case "$JOB" in *[!a-z0-9_]*) echo "bad job"; exit 1;; esac
+          case "$STORY" in *[!a-z0-9_]*) echo "bad story"; exit 1;; esac
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q boto3 numpy pillow
+      - name: run
+        run: |
+          python - <<'PY'
+          import boto3, os
+          S = boto3.client("s3", endpoint_url=os.environ["CF_R2_ENDPOINT"], aws_access_key_id=os.environ["CF_R2_ACCESS_KEY_ID"],
+                           aws_secret_access_key=os.environ["CF_R2_SECRET_ACCESS_KEY"], region_name="auto")
+          S.download_file("eduorbex-media", f"s2work/cinekit/assemble/_vis/{os.environ['STORY']}/jobs/{os.environ['JOB']}.py", "k.py")
+          PY
+          python k.py
+          rm -f k.py
