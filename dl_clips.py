@@ -15,6 +15,10 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clip_worker as CW
 P_LINKS, P_RELINK, P_DL = "s2work/clips/links/", "s2work/clips/relink/", "s2work/clips/dl/"
+P_KEEP = "s2work/clips/links_kept/"   # owner 7 Dec 04:50: every link record is KEPT in R2 (never lost after download)
+def keep(S, k, rec):
+    try: S.put(P_KEEP + k.rsplit("/", 1)[-1][:-5] + "_%d.json" % int(time.time()), json.dumps(rec, ensure_ascii=False))
+    except Exception: pass
 DRY = CW.DRY
 def env_f(k, d): return float(os.environ.get(k, d))
 LOOP_MIN, IDLE_MIN, POLL_S = env_f("LOOP_MIN", 300), env_f("IDLE_MIN", 20), env_f("POLL_S", 0 if DRY else 30)
@@ -49,7 +53,7 @@ def fetch(src, tmp):
 def relink(S, k, rec, why):
     cid = rec.get("clip_id") or k.rsplit("/", 1)[-1][:-5]
     S.put(P_RELINK + cid + ".json", json.dumps({"clip_id": cid, "chat": rec.get("chat"), "account": rec.get("account"), "t": time.time(), "why": why}))
-    S.delete(k); CNT["relink"] += 1
+    keep(S, k, rec); S.delete(k); CNT["relink"] += 1
 
 def qa(f, job, tmp, S):
     if os.environ.get("CLIP_QA") != "1": return None
@@ -69,7 +73,7 @@ def one(S, k, tmp):
     if not rec.get("src") or not all(job.get(x) not in (None, "") for x in ("id", "reel", "key", "shot", "sec")):
         S.put(P_DL + "bad/" + k.rsplit("/", 1)[-1], json.dumps(rec)); S.delete(k); CNT["bad"] += 1; return
     cid = job["id"]; ok_key = CW.P_OUT + f"{job['reel']}/{job['key']}_{job['shot']}.mp4"; rt_key = CW.P_RETAKE + f"{job['reel']}/{job['key']}_{job['shot']}.mp4"
-    if S.exists(ok_key): S.delete(k); CNT["dup"] += 1; return   # already made (an earlier link of the same clip)
+    if S.exists(ok_key): keep(S, k, rec); S.delete(k); CNT["dup"] += 1; return   # already made (an earlier link of the same clip)
     exp = link_expiry(rec["src"])
     if exp and exp < time.time() + 20: relink(S, k, rec, "expired before download"); return
     try: data = fetch(rec["src"], tmp)
@@ -96,9 +100,9 @@ def one(S, k, tmp):
         res = {"id": cid, "reel": job["reel"], "key": job["key"], "shot": job["shot"], "sec": job["sec"], "account": rec.get("account"),
                "state": "ok" if ok else "retake", "reason": why, "r2_key": key, "bytes": len(data), "checks": info, "ref": bool(job.get("ref_image_r2_key")),
                "link_t": rec.get("t"), "dl_after_min": round((time.time() - float(rec.get("t") or time.time())) / 60, 1), "t": time.strftime("%F %T"),
-               "via": "meta_worker+dl_clips", "job": job}
+               "via": "meta_worker+dl_clips", "job": job, "src": rec.get("src"), "srcs": rec.get("srcs"), "chat": rec.get("chat"), "share": rec.get("share")}
         S.put(CW.P_RES + cid + ".json", json.dumps(res, indent=1, ensure_ascii=False))
-        S.delete(k); CNT["ok" if ok else "retake"] += 1
+        keep(S, k, rec); S.delete(k); CNT["ok" if ok else "retake"] += 1
     finally:
         try: os.remove(f)
         except Exception: pass
