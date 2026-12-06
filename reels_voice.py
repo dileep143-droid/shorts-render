@@ -50,9 +50,15 @@ def tts(text, voice, usage, uk):
             msg = e.read().decode("utf-8", "ignore")
             if "location is not supported" in msg.lower():   # runner country, not the key: end this run, the next run gets another machine
                 st["n"] -= 1; put(uk, usage); raise Stop("runner location not supported")
-            st["rest"] = True; put(uk, usage); log(f"{tag} rests today: HTTP {e.code} {msg[:160]}")
+            # 6 Dec 14:20: only a DAILY quota refusal rests a key for the day; a per-minute limit or a server hiccup just moves on
+            quota = " ".join(re.findall(r'"quotaId":\s*"([^"]+)"', msg)) or msg.replace(chr(10), " ")[:200]
+            if e.code == 429 and re.search(r"PerDay|per day|daily", msg, re.I):
+                st["rest"] = True; put(uk, usage); log(f"{tag} rests today: daily quota used ({quota})")
+            else:
+                st["n"] -= 1; st["soft"] = st.get("soft", 0) + 1; put(uk, usage)
+                log(f"{tag} skipped once, not rested: HTTP {e.code} {quota}"); time.sleep(20)
         except Exception as e:
-            st["rest"] = True; put(uk, usage); log(f"{tag} rests today: {type(e).__name__}")
+            st["n"] -= 1; st["soft"] = st.get("soft", 0) + 1; put(uk, usage); log(f"{tag} skipped once, not rested: {type(e).__name__} {str(e)[:120]}"); time.sleep(10)
     return None, None
 
 def frames(a):
