@@ -1,0 +1,44 @@
+name: dl-clips
+run-name: dl-clips ${{ github.event_name }}
+# 6 Dec 2026 owner: downloads the Meta clip VIDEO LINKS that the Meta text workers save to private R2 (s2work/clips/links/) before they
+# expire -> s2work/clips/out|retake/<reel>/<key>_<shot>.mp4 + results/. PUBLIC repo: dl_clips.py logs counts only.
+# Copy to dileep143-droid/shorts-render as .github/workflows/dl_clips.yml, with dl_clips.py + clip_worker.py + clip_qa.py in the repo root.
+# Secrets used (already in the repo): CF_R2_ENDPOINT, CF_R2_ACCESS_KEY_ID, CF_R2_SECRET_ACCESS_KEY. GH_TOKEN = the built-in token (self-chain).
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      qa: { description: "1 = clip_qa checks too (OCR + CLIP; ~3 min extra install)", default: "1", required: false }
+      loop_min: { description: "minutes to keep polling before handing over", default: "300", required: false }
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: dl-clips
+  cancel-in-progress: false
+jobs:
+  dl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      CF_R2_ENDPOINT: ${{ secrets.CF_R2_ENDPOINT }}
+      CF_R2_ACCESS_KEY_ID: ${{ secrets.CF_R2_ACCESS_KEY_ID }}
+      CF_R2_SECRET_ACCESS_KEY: ${{ secrets.CF_R2_SECRET_ACCESS_KEY }}
+      CLIP_QA: ${{ inputs.qa || '1' }}
+      LOOP_MIN: ${{ inputs.loop_min || '300' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      GH_REF: ${{ github.ref_name }}
+      HF_HOME: ${{ github.workspace }}/.hf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q boto3 && sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq ffmpeg > /dev/null && ffprobe -version | head -1
+      - if: env.CLIP_QA == '1'
+        run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q open_clip_torch rapidocr-onnxruntime pillow
+      - if: env.CLIP_QA == '1'
+        uses: actions/cache@v4
+        with: { path: .hf, key: hf-openclip-vitb32-laion2b }
+      - run: python dl_clips.py run
