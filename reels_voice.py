@@ -16,7 +16,7 @@ import numpy as np, boto3
 from botocore.config import Config
 B = "eduorbex-media"; P = "s2work/reels_voice/"
 MODEL = "gemini-3.8-flash-tts"; SR = 24000
-CAP = int(os.environ.get("CAP", "10")); MAX_SEC = float(os.environ.get("MAX_SEC", "510"))   # ~8.5 min of speech per request
+CAP = int(os.environ.get("CAP", "10")); MAX_SEC = float(os.environ.get("MAX_SEC", "570"))   # 6 Dec 13:50: estimate runs ~8% long, so 570 estimated = ~8.5 min real speech
 RUN_LIMIT = time.time() + float(os.environ.get("RUN_MIN", "300")) * 60
 RATE = {"EN": 14.6, "TE": 14.9, "HI": 14.3, "TA": 14.8, "KN": 13.5, "ML": 15.1}   # spoken chars (with spaces) per second, measured on 29 pilot takes 6 Dec
 LANGNAME = {"EN": "English", "TE": "Telugu", "HI": "Hindi", "TA": "Tamil", "KN": "Kannada", "ML": "Malayalam"}
