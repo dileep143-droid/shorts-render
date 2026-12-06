@@ -228,7 +228,8 @@ def main():
                     if align(reel, L, L["EN"]["voice"]): st["aligned"][reel] = time.strftime("%F %T"); put("state.json", st)
     except Stop as e: log(f"STOP: {e}")
     put("state.json", st)
-    if todo and any(not v["rest"] and v["n"] < CAP for v in usage.values()) or (todo and len(usage) < len(KEYS)):
+    q2 = get("queue.json", []); left = [it for it in q2 if id_(it) not in st["done"] and id_(it) not in st["held"]]   # 6 Dec: batches added while this run worked
+    if left and (any(not v["rest"] and v["n"] < CAP for v in usage.values()) or len(usage) < len(KEYS)):
         open("more", "w").write("1"); log("work left and keys free - next run will be started")   # 6 Dec: runs chain until the queue or today's quota is done
     log(f"done items {len(st['done'])}, aligned reels {len(st['aligned'])}, held {len(st['held'])}, used today {sum(v['n'] for v in usage.values())}")
 if __name__ == "__main__": main()
