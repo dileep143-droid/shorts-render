@@ -18,6 +18,7 @@ B = "eduorbex-media"; P = "s2work/reels_voice/"
 MODEL = "gemini-3.8-flash-tts"; SR = 24000
 CAP = int(os.environ.get("CAP", "10")); MAX_SEC = float(os.environ.get("MAX_SEC", "510"))   # ~8.5 min of speech per request
 RUN_LIMIT = time.time() + float(os.environ.get("RUN_MIN", "300")) * 60
+FILL_SEC = float(os.environ.get("FILL_SEC", "0.7"))   # owner 6 Dec: a language short by more than this gets fitted words
 RATE = {"EN": 12.9, "TE": 12.6, "HI": 13.4, "TA": 13.8, "KN": 11.6, "ML": 11.5}   # spoken chars per second (measured 5 Dec)
 LANGNAME = {"EN": "English", "TE": "Telugu", "HI": "Hindi", "TA": "Tamil", "KN": "Kannada", "ML": "Malayalam"}
 FF = os.environ.get("FFMPEG", "ffmpeg")
@@ -148,11 +149,7 @@ def dec(path):
     subprocess.run([FF, "-y", "-loglevel", "error", "-i", path, "-ac", "1", "-ar", str(SR), "d.wav"], check=True)
     with wave.open("d.wav") as w: a = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
     os.remove("d.wav"); return a
-def tempo(p, f):
-    wav("ti.wav", p); subprocess.run([FF, "-y", "-loglevel", "error", "-i", "ti.wav", "-filter:a", f"atempo={f:.3f}", "-ar", str(SR), "-ac", "1", "to.wav"], check=True)
-    with wave.open("to.wav") as w: a = np.frombuffer(w.readframes(w.getnframes()), dtype="<i2")
-    return a
-
+def sha(it): return __import__("hashlib").sha1(chr(10).join(it["texts"]).encode("utf-8")).hexdigest()[:16]   # 6 Dec: text fingerprint
 def save_item(it, pieces):
     gap = np.zeros(int(0.15 * SR), dtype="<i2"); buf, times, t = [], [], 0.0
     for i, p in enumerate(pieces):
@@ -160,35 +157,51 @@ def save_item(it, pieces):
         times.append((round(t, 3), round(t + len(p) / SR, 3))); buf.append(p); t += len(p) / SR
     lg = it["lang"].lower(); enc(np.concatenate(buf), "raw.flac", ["-c:a", "flac"])
     put_file(f"{it['reel']}/{lg}_raw.flac", "raw.flac", "audio/flac"); os.remove("raw.flac")
-    put(f"{it['reel']}/{lg}_lines.json", {"voice": it["voice"], "keys": it["keys"], "times": times})
+    put(f"{it['reel']}/{lg}_lines.json", {"voice": it["voice"], "keys": it["keys"], "times": times, "sha": sha(it)})
     return round(t, 1)
 
 def align(reel, items_by_lang, voice):
-    """owner 5 Dec 12:05: NO waiting gaps. Every language keeps its own natural flow (0.25 s between lines);
-    the VIDEO follows each language instead: video_slots.json gives, per language, how long each line's picture stays."""
-    L = list(items_by_lang); gap = np.zeros(int(0.25 * SR), dtype="<i2"); slots = {}
+    """owner 6 Dec: ONE video for all 6 languages. Every line's slot = the LONGEST language's time for that line.
+    NEVER speed up or slow down a voice. A shorter language waits in silence at the end of the line for now, and
+    fill.json lists every line that is short by more than FILL_SEC - those lines get natural fitted words and are voiced again."""
+    L = list(items_by_lang); gap = 0.25; pieces = {}
     for lg in L:
         s3.download_file(B, P + f"{reel}/{lg.lower()}_raw.flac", "a.flac"); a = dec("a.flac"); os.remove("a.flac")
-        info = get(f"{reel}/{lg.lower()}_lines.json"); it = items_by_lang[lg]
-        cap = dict(zip(it["keys"], it.get("captions", it["texts"]))); buf, tl, t0 = [], [], 0.0
-        for k, (s, e) in zip(info["keys"], info["times"]):
-            p = a[int(s * SR): int(e * SR)]
-            if buf: buf.append(gap); t0 += 0.25
-            tl.append({"key": k, "start_time": round(t0, 3), "end_time": round(t0 + len(p) / SR, 3), "text": cap.get(k, ""), "confidence": 1.0})
-            buf.append(p); t0 += len(p) / SR
+        info = get(f"{reel}/{lg.lower()}_lines.json")
+        if info.get("sha") != sha(items_by_lang[lg]): log(f"ALIGN skipped {reel} {lg}: text changed after voicing"); return False
+        pieces[lg] = {k: a[int(s * SR): int(e * SR)] for k, (s, e) in zip(info["keys"], info["times"])}
+    keys = items_by_lang["EN"]["keys"]; slots, fill, t0 = [], [], 0.0
+    for k in keys:
+        d = {lg: len(pieces[lg][k]) / SR for lg in L if k in pieces[lg]}; slot = max(d.values())
+        for lg, x in d.items():
+            if slot - x > FILL_SEC: fill.append({"key": k, "lang": lg, "short_sec": round(slot - x, 2), "slot_sec": round(slot, 2), "own_sec": round(x, 2), "longest": max(d, key=d.get)})
+        slots.append({"key": k, "start": round(t0, 3), "end": round(t0 + slot + gap, 3), "speech": round(slot, 3)}); t0 += slot + gap
+    tot = {}
+    for lg in L:
+        cap = dict(zip(items_by_lang[lg]["keys"], items_by_lang[lg].get("captions", items_by_lang[lg]["texts"]))); buf, tl = [], []
+        for sl in slots:
+            p = pieces[lg].get(sl["key"], np.zeros(0, dtype="<i2"))
+            buf += [p, np.zeros(int((sl["end"] - sl["start"]) * SR) - len(p), dtype="<i2")]
+            tl.append({"key": sl["key"], "start_time": sl["start"], "end_time": round(sl["start"] + len(p) / SR, 3), "slot_end": sl["end"], "text": cap.get(sl["key"], ""), "confidence": 1.0})
         enc(np.concatenate(buf), "o.m4a", ["-ac", "1", "-c:a", "aac", "-b:a", "48k", "-movflags", "+faststart"])
         put_file(f"{reel}/{lg.lower()}.m4a", "o.m4a", "audio/mp4"); os.remove("o.m4a")
+        sil = sum(sl["end"] - sl["start"] for sl in slots) - sum(len(pieces[lg].get(sl["key"], [])) / SR for sl in slots); tot[lg] = round(100 * sil / t0)
         put(f"{reel}/{lg.lower()}_timings.json", {"track": f"{reel}__{lg.lower()}", "reel_id": reel, "language": lg.lower(), "speaker": voice,
-            "method": f"gemini_tts:{MODEL}+packed", "duration": round(t0, 3), "line_count": len(tl), "audio_key": f"voice/{reel}/{lg.lower()}.m4a", "lines": tl})
-        slots[lg] = {"total": round(t0, 2), "lines": [{"key": x["key"], "start": x["start_time"], "end": x["end_time"] + (0.25 if n < len(tl) - 1 else 0)} for n, x in enumerate(tl)]}
-    put(f"{reel}/video_slots.json", {"reel": reel, "per_language": slots})
-    put(f"{reel}/voice_done.json", {"voice": voice, "langs": L, "seconds": {lg: slots[lg]["total"] for lg in L}, "made": time.strftime("%F %T UTC")})
-    log(f"VOICED {reel[:50]}: " + ", ".join(f"{lg} {slots[lg]['total']:.0f}s" for lg in L))
+            "method": f"gemini_tts:{MODEL}+packed+longest_slot", "duration": round(t0, 3), "line_count": len(tl), "audio_key": f"voice/{reel}/{lg.lower()}.m4a", "lines": tl})
+    put(f"{reel}/video_slots.json", {"reel": reel, "rule": "slot = longest language, no speed change", "total": round(t0, 2), "slots": slots})
+    put(f"{reel}/fill.json", {"reel": reel, "fill_sec": FILL_SEC, "lines": fill})
+    put(f"{reel}/voice_done.json", {"voice": voice, "langs": L, "video_seconds": round(t0, 1), "silence_pct": tot, "lines_to_fill": len(fill),
+        "sha": {lg: sha(items_by_lang[lg]) for lg in L}, "made": time.strftime("%F %T UTC")})
+    log(f"VOICED {reel[:50]}: video {t0:.0f}s, silence % " + ", ".join(f"{lg} {tot[lg]}" for lg in L) + f", lines to fill {len(fill)}")
+    return True
 
 def main():
     q = get("queue.json", []); st = get("state.json", {"done": {}, "tries": {}, "held": {}, "aligned": {}})
     uk = f"usage/{pt_day()}.json"; usage = get(uk, {})
     id_ = lambda it: it["reel"] + "|" + it["lang"]
+    stale = [it for it in q if id_(it) in st["done"] and st["done"][id_(it)].get("sha") != sha(it)]   # 6 Dec: text changed after voicing -> voice again
+    for it in stale:
+        st["done"].pop(id_(it)); st["aligned"].pop(it["reel"], None); log(f"text changed after voicing: {id_(it)} - voiced again")
     todo = [it for it in q if id_(it) not in st["done"] and id_(it) not in st["held"]]
     log(f"queue {len(q)} items, to do {len(todo)}, keys {len(KEYS)}, cap {CAP}/key/day, used today {sum(v['n'] for v in usage.values())}")
     try:
@@ -213,13 +226,13 @@ def main():
                     if n >= 3: st["held"][id_(it)] = "3 takes failed the checks"; log(f"  HELD {id_(it)}")
                     else: todo.append(it)                    # next pack of this voice + language
                 else:
-                    st["done"][id_(it)] = {"sec": save_item(it, pieces), "pack": len(pack), "key": tag, "at": time.strftime("%F %T")}
+                    st["done"][id_(it)] = {"sec": save_item(it, pieces), "pack": len(pack), "key": tag, "at": time.strftime("%F %T"), "sha": sha(it)}
             put("state.json", st)
             by = {}
             for it in q: by.setdefault(it["reel"], {})[it["lang"]] = it
             for reel, L in by.items():
                 if reel not in st["aligned"] and len(L) == 6 and all(reel + "|" + lg in st["done"] for lg in L):
-                    align(reel, L, L["EN"]["voice"]); st["aligned"][reel] = time.strftime("%F %T"); put("state.json", st)
+                    if align(reel, L, L["EN"]["voice"]): st["aligned"][reel] = time.strftime("%F %T"); put("state.json", st)
     except Stop as e: log(f"STOP: {e}")
     put("state.json", st)
     log(f"done items {len(st['done'])}, aligned reels {len(st['aligned'])}, held {len(st['held'])}, used today {sum(v['n'] for v in usage.values())}")
