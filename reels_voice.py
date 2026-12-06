@@ -200,8 +200,8 @@ def main():
     try:
         while todo and time.time() < RUN_LIMIT:
             g = (todo[0]["voice"], todo[0]["lang"]); pack, sec = [], 0.0
-            for it in todo:                                   # oldest first, same voice + language, up to MAX_SEC of speech
-                if (it["voice"], it["lang"]) != g: continue
+            for it in todo:                                   # 6 Dec 13:35: oldest first, same LANGUAGE (any voice group), up to MAX_SEC -> full 8-9 min requests
+                if it["lang"] != g[1]: continue                # (packing by voice+language capped packs at 3 reels = 5.5-7.5 min)
                 s = sum(len(t) for t in it["texts"]) / RATE[it["lang"]] + 0.8 * len(it["texts"]) + 2.0   # 6 Dec: 2.2 s/line over-estimated -> packs were ~5.5 min, now ~8-8.5 min
                 if pack and sec + s > MAX_SEC: continue
                 pack.append(it); sec += s
@@ -219,7 +219,7 @@ def main():
                     if n >= 3: st["held"][id_(it)] = "3 takes failed the checks"; log(f"  HELD {id_(it)}")
                     else: todo.append(it)                    # next pack of this voice + language
                 else:
-                    st["done"][id_(it)] = {"sec": save_item(it, pieces), "pack": len(pack), "key": tag, "at": time.strftime("%F %T"), "sha": sha(it)}
+                    st["done"][id_(it)] = {"sec": save_item(it, pieces), "pack": len(pack), "key": tag, "at": time.strftime("%F %T"), "sha": sha(it), "voice": g[0]}
             put("state.json", st)
             by = {}
             for it in q: by.setdefault(it["reel"], {})[it["lang"]] = it
