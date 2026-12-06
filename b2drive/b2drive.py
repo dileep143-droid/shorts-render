@@ -11,7 +11,10 @@ RB = os.environ["R2_BUCKET"]; P = "s2work/b2clean/"
 def lsf(remote):
     out = subprocess.run(["rclone", "lsf", "-R", "--files-only", "--fast-list", "--format", "psh", "--hash", "SHA1", "--separator", "\t", remote],
                          capture_output=True, text=True)
-    if out.returncode: raise SystemExit(f"listing failed for one remote (exit {out.returncode})")
+    if out.returncode:   # partial listing is still SAFE: a file not listed on Drive is kept, a file not listed on B2 is not touched
+        print("listing warning on", remote.split(":")[0], "exit", out.returncode, "- errors saved privately")
+        s3.put_object(Bucket=RB, Key=P + "errors_" + remote.replace(":", "_") + ".txt", Body=out.stderr[-200000:].encode("utf-8"))
+    if not out.stdout.strip(): raise SystemExit("empty listing - stop")
     d = {}
     for ln in out.stdout.splitlines():
         p, s, h = (ln.split("\t") + ["", "", ""])[:3]; d[p] = (int(s) if s.isdigit() else -1, h.strip().lower())
