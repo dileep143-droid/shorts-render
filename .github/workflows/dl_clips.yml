@@ -27,6 +27,7 @@ jobs:
       CF_R2_SECRET_ACCESS_KEY: ${{ secrets.CF_R2_SECRET_ACCESS_KEY }}
       CLIP_QA: ${{ inputs.qa || '1' }}
       LOOP_MIN: ${{ inputs.loop_min || '300' }}
+      IDLE_MIN: "240"
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
       GH_REF: ${{ github.ref_name }}
