@@ -22,6 +22,10 @@ env:
   CAP: ${{ inputs.cap }}
   RUN_MIN: '320'
 
+permissions:
+  actions: write
+  contents: read
+
 jobs:
   voice:
     runs-on: ubuntu-24.04
@@ -36,3 +40,7 @@ jobs:
           curl -sSL --fail -o ff.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2025-05-31-14-01/ffmpeg-N-119779-g6c291232cf-linux64-gpl.tar.xz
           tar -xf ff.tar.xz && cp */bin/ffmpeg . && rm -rf ff.tar.xz */
       - run: mkdir -p work && cd work && FFMPEG=$GITHUB_WORKSPACE/ff/ffmpeg python ../reels_voice.py
+      - name: next run (chain)
+        if: hashFiles('work/more') != ''
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh workflow run reels_voice.yml -f cap=${{ inputs.cap }}
