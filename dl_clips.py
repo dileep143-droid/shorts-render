@@ -10,7 +10,7 @@
 #                                 Ends after LOOP_MIN (then dispatches itself again if there was work) or after IDLE_MIN with no links.
 #   DRY=1 DRY_ROOT=<folder>       local folder instead of R2; dry-video://<mode>/<sec>/<id> links are rendered by clip_worker.FakeMeta,
 #                                 dry-expired://... behaves like an expired CDN link. No GitHub call (prints what it would dispatch).
-import os, sys, json, math, time, re, urllib.request, urllib.error, urllib.parse
+import os, sys, json, math, time, re, hashlib, urllib.request, urllib.error, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clip_worker as CW
@@ -22,7 +22,7 @@ def keep(S, k, rec):
 DRY = CW.DRY
 def env_f(k, d): return float(os.environ.get(k, d))
 LOOP_MIN, IDLE_MIN, POLL_S = env_f("LOOP_MIN", 300), env_f("IDLE_MIN", 20), env_f("POLL_S", 0 if DRY else 30)
-THREADS = int(os.environ.get("DL_THREADS", "4")); TRIES = int(os.environ.get("DL_TRIES", "3")); MAX_FAILS = int(os.environ.get("DL_MAX_FAILS", "4"))
+THREADS = int(os.environ.get("DL_THREADS", "4")); SH_I, SH_N = (int(x) for x in (os.environ.get("SHARD") or "0/1").split("/")); TRIES = int(os.environ.get("DL_TRIES", "3")); MAX_FAILS = int(os.environ.get("DL_MAX_FAILS", "4"))
 CNT = {"links": 0, "ok": 0, "retake": 0, "relink": 0, "dup": 0, "retry_later": 0, "bad": 0}
 def log(*a): print(time.strftime("%H:%M:%S"), *a, flush=True)   # counts only
 
@@ -111,7 +111,7 @@ def dispatch_self():
     repo, tok = os.environ.get("GH_REPO", "dileep143-droid/shorts-render"), os.environ.get("GH_TOKEN", "")
     if DRY or not tok: log("would dispatch the next dl_clips run" if DRY else "no GH_TOKEN - next run comes from the cron"); return
     rq = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/workflows/dl_clips.yml/dispatches", method="POST",
-                                data=json.dumps({"ref": os.environ.get("GH_REF", "main")}).encode(),
+                                data=json.dumps({"ref": os.environ.get("GH_REF", "main"), "inputs": {"shard": os.environ.get("SHARD") or "0/1"}}).encode(),
                                 headers={"Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json", "User-Agent": "dl-clips"})
     try: urllib.request.urlopen(rq, timeout=30); log("next dl_clips run dispatched")
     except Exception as e: log("self-dispatch failed", type(e).__name__, "- the cron starts the next run")
@@ -123,6 +123,7 @@ def run():
     with ThreadPoolExecutor(THREADS) as ex:
         while True:
             ks = [k for k, _ in S.list(P_LINKS) if k.endswith(".json")]
+            ks = [k for k in ks if int(hashlib.md5(k.encode()).hexdigest(), 16) % SH_N == SH_I]   # 7 Dec: parallel downloaders, each its own share
             if ks:
                 recs = []
                 for k in ks:   # earliest expiry first
@@ -132,7 +133,7 @@ def run():
                 CNT["links"] += len(ks); list(ex.map(lambda k: _safe(S, k, tmp), [k for _, k in sorted(recs)]))
                 last_work = time.time(); worked = True
                 log("pass:", json.dumps(CNT))
-            S.put(P_DL + "hb.json", json.dumps({"t": time.time(), "at": time.strftime("%F %T"), "run": run_id, **CNT}))
+            S.put(P_DL + "hb_%d.json" % SH_I, json.dumps({"t": time.time(), "at": time.strftime("%F %T"), "run": run_id, **CNT}))
             if time.time() - T0 > LOOP_MIN * 60: break
             if time.time() - last_work > IDLE_MIN * 60: break
             if DRY and not ks: break
