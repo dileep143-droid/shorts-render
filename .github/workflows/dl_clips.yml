@@ -11,11 +11,12 @@ on:
     inputs:
       qa: { description: "1 = clip_qa checks too (OCR + CLIP; ~3 min extra install)", default: "1", required: false }
       loop_min: { description: "minutes to keep polling before handing over", default: "300", required: false }
+      shard: { description: "i/n = this run takes its share of the links (parallel downloaders)", default: "0/3", required: false }
 permissions:
   actions: write
   contents: read
 concurrency:
-  group: dl-clips
+  group: dl-clips-${{ inputs.shard || '0/3' }}
   cancel-in-progress: false
 jobs:
   dl:
@@ -28,6 +29,8 @@ jobs:
       CLIP_QA: ${{ inputs.qa || '1' }}
       LOOP_MIN: ${{ inputs.loop_min || '300' }}
       IDLE_MIN: "240"
+      SHARD: ${{ inputs.shard || '0/3' }}
+      DL_THREADS: "6"
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
       GH_REF: ${{ github.ref_name }}
