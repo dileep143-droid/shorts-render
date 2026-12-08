@@ -68,18 +68,18 @@ def keywords(line):
     words = [w for w in re.findall(r"[a-z]{4,}", line.lower()) if w not in STOP]
     return nums, names, words
 
-def windows(text, title_words, line, url, k=2):
+def windows(text, title_words, line, url, k=4, guess=""):
     """v3: score 3-sentence PARAGRAPHS by the claim's SUBJECT (names + words), not by its numbers - so a paragraph with the
     CORRECT value is kept even when the line's own number is wrong."""
     nums, names, words = keywords(line)
     sents = [x for x in re.split(r"(?<=[.!?])\s+", text) if 15 < len(x) < 800]; out = []
     for i in range(0, len(sents)):
-        w = " ".join(sents[i:i + 3])[:900]; wl = w.lower()
-        sc = 2 * sum(n.lower() in wl for n in names) + sum(x in wl for x in set(words)) + 0.5 * sum(x in wl for x in title_words) + 0.3 * sum(n in w for n in nums)
+        w = " ".join(sents[i:i + 5])[:1400]; wl = w.lower()
+        sc = 2 * sum(n.lower() in wl for n in names) + sum(x in wl for x in set(words)) + 0.5 * sum(x in wl for x in title_words) + 0.3 * sum(n in w for n in nums) + (4 if guess and guess.lower()[:40] in wl else 0) + 1.5 * sum(g in wl for g in re.findall(r"[a-z]{4,}|\d[\d.,]*", guess.lower()))
         out.append((sc, i, w))
     out.sort(key=lambda x: -x[0]); picked, used = [], set()
     for sc, i, w in out:
-        if sc < 3 or any(abs(i - j) < 3 for j in used): continue
+        if sc < 2 or any(abs(i - j) < 5 for j in used): continue
         picked.append({"url": url, "text": w, "score": round(sc, 1)}); used.add(i)
         if len(picked) >= k: break
     return picked
@@ -113,10 +113,10 @@ def pack(item):
         ex = []; extra = h.get("guess", "")
         with cf.ThreadPoolExecutor(6) as ex_:
             for u, t in zip(cand, ex_.map(fetch, cand)):
-                if t: ex += windows(t, tw, line + " " + extra, u)          # paragraphs matching the line OR the hinted value
+                if t: ex += windows(t, tw, line, u, guess=extra)          # paragraphs matching the line OR the hinted value
         ex.sort(key=lambda e: (rank(e["url"]), -e["score"]))
         res["fetched"][key] = [u for u in cand if _pages.get(u)]
-        return key, ex[:8]
+        return key, ex[:12]
     with cf.ThreadPoolExecutor(4) as pool:
         for key, ex in pool.map(one, list(lines.items())):
             if ex is None: continue
