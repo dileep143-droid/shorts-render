@@ -19,13 +19,23 @@ GOODNEWS = ("thehindu.com", "indianexpress.com", "downtoearth.org.in", "livemint
 STOP = set("the a an of and in on to for is are was were by with as at from it its this that these those be been has have had not or but which who what when where how why than then so such into about over under also only more most less one two three india indian like means called remember recap confuse correct first new year years do does did".split())
 NUM = re.compile(r"\d[\d,.]*\d|\d")
 
+import threading, itertools
+ENG = ["duckduckgo", "brave", "bing", "mojeek", "startpage", "qwant", "google"]
+_eng = itertools.cycle(range(len(ENG))); _sem = threading.Semaphore(2); _lock = threading.Lock(); STATS = {"q": 0, "empty": 0}
 def searx(q, n=6):
-    u = "http://127.0.0.1:8080/search?" + urllib.parse.urlencode({"q": q, "format": "json", "language": "en"})
-    for i in range(3):
-        try:
-            with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "srcpack"}), timeout=25) as r:
-                return [x["url"] for x in json.loads(r.read()).get("results", [])][:n]
-        except Exception: time.sleep(2 + 2 * i)
+    """polite search: max 2 at a time, rotate engines, small pause, retry with other engines when empty (anti-block)."""
+    for i in range(4):
+        with _lock: e = ENG[next(_eng)]
+        u = "http://127.0.0.1:8080/search?" + urllib.parse.urlencode({"q": q, "format": "json", "language": "en", "engines": e})
+        with _sem:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "srcpack"}), timeout=25) as r:
+                    res = [x["url"] for x in json.loads(r.read()).get("results", [])][:n]
+            except Exception: res = []
+            time.sleep(1.2)
+        STATS["q"] += 1
+        if res: return res
+        STATS["empty"] += 1; time.sleep(2 + 3 * i)
     return []
 
 _pages = {}
@@ -71,13 +81,13 @@ def excerpts(text, line, url, k=4):
 
 def pack(item):
     title, lines = item["title"], item["lines"]; res = {"reel": item["reel"], "lines": {}, "urls": []}
-    base = searx(f"{title}") + searx(f"{title} site:gov.in") + searx(f"{title} pib")
+    base = searx(f"{title}") + searx(f"{title} pib.gov.in")
     def one(kv):   # all lines of a reel run AT THE SAME TIME (tab-closing style), each opens its pages in parallel too
         key, line = kv
         nums, names, words = keywords(line)
         if not nums and not names: return key, None   # question / comparison / trick: nothing to source
         q = f"{title} " + " ".join((names[:3] + nums[:3] + words[:3]))
-        urls = searx(q) + searx(q + " site:gov.in") + base
+        urls = searx(q) + base
         seen, cand = set(), []
         for u in sorted(dict.fromkeys(urls), key=rank):
             if rank(u) >= 3 or u in seen: continue
@@ -89,7 +99,7 @@ def pack(item):
                 if t: ex += excerpts(t, line, u)
         ex.sort(key=lambda e: rank(e["url"]))
         return key, ex[:8]
-    with cf.ThreadPoolExecutor(8) as pool:
+    with cf.ThreadPoolExecutor(4) as pool:
         for key, ex in pool.map(one, list(lines.items())):
             if ex is None: continue
             res["lines"][key] = ex; res["urls"] += [e["url"] for e in ex]
@@ -104,11 +114,11 @@ def main():
     done = 0; t0 = time.time()
     for it in items:
         try:
-            p = pack(it); p["built"] = time.strftime("%Y-%m-%d %H:%M")
+            e0 = STATS["empty"]; p = pack(it); p["built"] = time.strftime("%Y-%m-%d %H:%M")
             S3.put_object(Bucket=B, Key=f"s2work/srcpack/out/{it['reel']}.json", Body=json.dumps(p, ensure_ascii=False).encode(), ContentType="application/json")
-            done += 1
+            done += 1; print(f"pack {done}: lines with sources {sum(1 for v in p['lines'].values() if v)}/{len(p['lines'])}, empty searches +{STATS['empty'] - e0}", flush=True)
         except Exception as e: print("error", type(e).__name__, flush=True)
         if time.time() - t0 > 5.3 * 3600: break
-    print(f"shard {shard}: packs {done}/{len(items)} in {int(time.time() - t0)} s", flush=True)
+    print(f"shard {shard}: packs {done}/{len(items)} in {int(time.time() - t0)} s; searches {STATS['q']} empty {STATS['empty']}", flush=True)
 
 if __name__ == "__main__": main()
