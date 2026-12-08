@@ -23,7 +23,27 @@ jobs:
       - name: local open-source search engine (SearXNG)
         run: |
           mkdir -p sx
-          printf 'use_default_settings: true\nserver:\n  secret_key: "%s"\n  limiter: false\n  public_instance: false\nsearch:\n  formats: [html, json]\n' "$(openssl rand -hex 16)" > sx/settings.yml
+          cat > sx/settings.yml <<EOF2
+          use_default_settings: true
+          server:
+            secret_key: "$(openssl rand -hex 16)"
+            limiter: false
+            public_instance: false
+          search:
+            formats: [html, json]
+          engines:
+            - name: bing
+              disabled: false
+            - name: mojeek
+              disabled: false
+            - name: qwant
+              disabled: false
+            - name: brave
+              disabled: false
+            - name: startpage
+              disabled: false
+          EOF2
+          sed -i 's/^          //' sx/settings.yml
           docker run -d --name searxng -p 8080:8080 -v "$PWD/sx:/etc/searxng" searxng/searxng:latest > /dev/null
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
