@@ -51,9 +51,43 @@ def fetch(url):
             import pypdf
             txt = " ".join((p.extract_text() or "") for p in pypdf.PdfReader(io.BytesIO(raw)).pages[:60])
         else:
-            txt = trafilatura.extract(raw.decode("utf-8", "ignore"), include_comments=False, include_tables=True) or ""
+            html_ = raw.decode("utf-8", "ignore")
+            txt = trafilatura.extract(html_, include_comments=False, include_tables=True) or ""
+            if rank(url) == 0:   # v6: remember links of OFFICIAL pages (to follow into their PDFs / related official pages)
+                lk = []
+                for href, anchor in re.findall(r'<a\s[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>', html_, re.I | re.S)[:600]:
+                    u2 = urllib.parse.urljoin(url, href.strip())
+                    if u2.startswith("http") and rank(u2) == 0: lk.append((u2, re.sub(r"<[^>]+>|\s+", " ", anchor).strip()[:150]))
+                _links[url] = lk
     except Exception: txt = ""
     _pages[url] = re.sub(r"\s+", " ", txt)[:400_000]; return _pages[url]
+_links = {}
+
+def follow(pages, words, n=3):
+    """v6 deep crawl: from official pages already opened, pick links (PDFs first) whose URL / link text matches the subject."""
+    sc = []
+    for p in pages:
+        for u2, a in _links.get(p, []):
+            if u2 in _pages: continue
+            t = (u2 + " " + a).lower(); s = sum(w in t for w in words)
+            if s: sc.append((s + (2 if u2.lower().endswith(".pdf") else 0), u2))
+    out, seen = [], set()
+    for s, u2 in sorted(sc, key=lambda x: -x[0]):
+        if u2 not in seen: seen.add(u2); out.append(u2)
+        if len(out) >= n: break
+    return out
+
+def wiki_refs(title, n=4):
+    """v6: official pages cited by the topic's Wikipedia article (we use only the LINKS, never Wikipedia's text)."""
+    try:
+        UA = {"User-Agent": "ExamFactCheckBot/1.0 (educational fact-checking; low volume)"}
+        api = "https://en.wikipedia.org/w/api.php?"
+        s = json.loads(urllib.request.urlopen(urllib.request.Request(api + urllib.parse.urlencode({"action": "query", "list": "search", "srsearch": title, "srlimit": 1, "format": "json"}), headers=UA), timeout=20).read())["query"]["search"]
+        if not s: return []
+        d = json.loads(urllib.request.urlopen(urllib.request.Request(api + urllib.parse.urlencode({"action": "query", "prop": "extlinks", "titles": s[0]["title"], "ellimit": 500, "format": "json"}), headers=UA), timeout=20).read())
+        links = [l["*"] for p in d["query"]["pages"].values() for l in p.get("extlinks", []) if l["*"].startswith("http")]
+        return [l for l in links if rank(l) == 0 and "ncbi.nlm" not in l and "itis.gov" not in l][:n]
+    except Exception: return []
 
 def rank(url):
     h = urllib.parse.urlparse(url).netloc.lower()
@@ -95,8 +129,11 @@ def candidates(urls, m):
 def pack(item):
     title, lines = item["title"], item["lines"]; res = {"reel": item["reel"], "lines": {}, "urls": [], "fetched": {}, "v": 4}; hints = item.get("hints", {})
     tw = [w for w in re.findall(r"[a-z]{4,}", title.lower()) if w not in STOP]
-    base_off = searx(f"{title} site:gov.in") + searx(f"{title} pib")
-    base = base_off + searx(title)
+    current = item["reel"].startswith(("current_affairs", "international", "science_and_tech"))
+    yr = time.strftime("%Y"); yrs = f" {int(yr) - 1} {yr}" if current else ""        # v6: year-aware for current affairs
+    base_off = searx(f"{title}{yrs} site:gov.in") + searx(f"{title}{yrs} pib")
+    base = wiki_refs(title) + base_off + searx(title + yrs)
+    res["v"] = 6
     def one(kv):
         key, line = kv
         nums, names, words = keywords(line)
@@ -114,6 +151,10 @@ def pack(item):
         with cf.ThreadPoolExecutor(6) as ex_:
             for u, t in zip(cand, ex_.map(fetch, cand)):
                 if t: ex += windows(t, tw, line, u, guess=extra)          # paragraphs matching the line OR the hinted value
+            deep = follow(cand, set(w for w in words + [n.lower() for n in names] + tw[:3] if len(w) > 3))   # v6 deep crawl
+            for u, t in zip(deep, ex_.map(fetch, deep)):
+                if t: ex += windows(t, tw, line, u, guess=extra)
+        cand = cand + deep
         ex.sort(key=lambda e: (rank(e["url"]), -e["score"]))
         res["fetched"][key] = [u for u in cand if _pages.get(u)]
         return key, ex[:12]
@@ -124,7 +165,7 @@ def pack(item):
     res["urls"] = sorted(set(res["urls"])); return res
 
 def main():
-    key, shard, shards = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    key, shard, shards = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]); OUT = "s2work/srcpack/out6/" if "v6" in key else "s2work/srcpack/out/"
     items = json.loads(S3.get_object(Bucket=B, Key=key)["Body"].read())[shard::shards]
     for i in range(60):   # wait for SearXNG
         try: urllib.request.urlopen("http://127.0.0.1:8080/healthz", timeout=5); break
@@ -133,7 +174,7 @@ def main():
     for it in items:
         try:
             e0 = STATS["empty"]; p = pack(it); p["built"] = time.strftime("%Y-%m-%d %H:%M")
-            S3.put_object(Bucket=B, Key=f"s2work/srcpack/out/{it['reel']}.json", Body=json.dumps(p, ensure_ascii=False).encode(), ContentType="application/json")
+            S3.put_object(Bucket=B, Key=f"{OUT}{it['reel']}.json", Body=json.dumps(p, ensure_ascii=False).encode(), ContentType="application/json")
             done += 1; print(f"pack {done}: lines with sources {sum(1 for v in p['lines'].values() if v)}/{len(p['lines'])}, empty searches +{STATS['empty'] - e0}", flush=True)
         except Exception as e: print("error", type(e).__name__, flush=True)
         if time.time() - t0 > 5.3 * 3600: break
