@@ -93,7 +93,7 @@ def candidates(urls, m):
     return cand
 
 def pack(item):
-    title, lines = item["title"], item["lines"]; res = {"reel": item["reel"], "lines": {}, "urls": [], "v": 3}
+    title, lines = item["title"], item["lines"]; res = {"reel": item["reel"], "lines": {}, "urls": [], "fetched": {}, "v": 4}; hints = item.get("hints", {})
     tw = [w for w in re.findall(r"[a-z]{4,}", title.lower()) if w not in STOP]
     base_off = searx(f"{title} site:gov.in") + searx(f"{title} pib")
     base = base_off + searx(title)
@@ -103,15 +103,20 @@ def pack(item):
         if not nums and not names: return key, None   # question / comparison / trick: nothing to source
         subj = " ".join(dict.fromkeys(names[:3] + words[:4]))          # SUBJECT only - never the line's numbers
         q = f"{' '.join(tw[:4])} {subj}".strip()
+        h = hints.get(key, {})                                            # v4: Meta's hint (query / guessed value / likely URL)
         off = searx(q + " site:gov.in")                                   # official first
-        urls = off + (searx(q) if sum(rank(u) == 0 for u in off) < 2 else []) + base
-        cand = candidates(urls, 5)
-        ex = []
-        with cf.ThreadPoolExecutor(5) as ex_:
+        urls = off + (searx(q) if sum(rank(u) == 0 for u in off) < 2 else [])
+        if h.get("q"): urls = searx(h["q"]) + urls
+        if h.get("guess"): urls = searx(f"{h['q'] or q} {h['guess']}") + urls
+        direct = [h["url"]] if h.get("url", "").startswith("http") else []
+        cand = direct + [u for u in candidates(urls + base, 6) if u not in direct]
+        ex = []; extra = h.get("guess", "")
+        with cf.ThreadPoolExecutor(6) as ex_:
             for u, t in zip(cand, ex_.map(fetch, cand)):
-                if t: ex += windows(t, tw, line, u)
+                if t: ex += windows(t, tw, line + " " + extra, u)          # paragraphs matching the line OR the hinted value
         ex.sort(key=lambda e: (rank(e["url"]), -e["score"]))
-        return key, ex[:6]
+        res["fetched"][key] = [u for u in cand if _pages.get(u)]
+        return key, ex[:8]
     with cf.ThreadPoolExecutor(4) as pool:
         for key, ex in pool.map(one, list(lines.items())):
             if ex is None: continue
