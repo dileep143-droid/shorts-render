@@ -57,48 +57,61 @@ def fetch(url):
 
 def rank(url):
     h = urllib.parse.urlparse(url).netloc.lower()
-    if any(h.endswith(d) for d in OFFICIAL): return 0
+    if any(h.endswith(d) for d in OFFICIAL) or h.endswith((".gov", ".int")): return 0
     if any(h.endswith(d) for d in GOODNEWS): return 1
     if re.search(r"wikipedia|byjus|drishti|vision|testbook|jagran|adda|unacademy|quora|reddit|youtube|facebook|instagram", h): return 3
     return 2
 
 def keywords(line):
     nums = NUM.findall(line)
-    names = re.findall(r"\b[A-Z][A-Za-z-]{2,}(?:\s[A-Z][A-Za-z-]{2,})*", line)
-    words = [w for w in re.findall(r"[a-z]{5,}", line.lower()) if w not in STOP]
+    names = [n for n in re.findall(r"\b[A-Z][A-Za-z-]{2,}(?:\s[A-Z][A-Za-z-]{2,})*", line) if n.split()[0].lower() not in STOP]
+    words = [w for w in re.findall(r"[a-z]{4,}", line.lower()) if w not in STOP]
     return nums, names, words
 
-def excerpts(text, line, url, k=4):
+def windows(text, title_words, line, url, k=2):
+    """v3: score 3-sentence PARAGRAPHS by the claim's SUBJECT (names + words), not by its numbers - so a paragraph with the
+    CORRECT value is kept even when the line's own number is wrong."""
     nums, names, words = keywords(line)
-    sents = re.split(r"(?<=[.!?])\s+", text); out = []
-    for s in sents:
-        if not 25 < len(s) < 700: continue
-        sl = s.lower()
-        sc = 3 * sum(n in s for n in nums) + 2 * sum(n.lower() in sl for n in names) + sum(w in sl for w in words)
-        if sc >= 3: out.append((sc, s))
-    out.sort(key=lambda x: -x[0])
-    return [{"url": url, "text": s} for _, s in out[:k]]
+    sents = [x for x in re.split(r"(?<=[.!?])\s+", text) if 15 < len(x) < 800]; out = []
+    for i in range(0, len(sents)):
+        w = " ".join(sents[i:i + 3])[:900]; wl = w.lower()
+        sc = 2 * sum(n.lower() in wl for n in names) + sum(x in wl for x in set(words)) + 0.5 * sum(x in wl for x in title_words) + 0.3 * sum(n in w for n in nums)
+        out.append((sc, i, w))
+    out.sort(key=lambda x: -x[0]); picked, used = [], set()
+    for sc, i, w in out:
+        if sc < 3 or any(abs(i - j) < 3 for j in used): continue
+        picked.append({"url": url, "text": w, "score": round(sc, 1)}); used.add(i)
+        if len(picked) >= k: break
+    return picked
+
+def candidates(urls, m):
+    seen, cand = set(), []
+    for u in sorted(dict.fromkeys(urls), key=rank):
+        if rank(u) >= 3 or u in seen: continue
+        seen.add(u); cand.append(u)
+        if len(cand) >= m: break
+    return cand
 
 def pack(item):
-    title, lines = item["title"], item["lines"]; res = {"reel": item["reel"], "lines": {}, "urls": []}
-    base = searx(f"{title}") + searx(f"{title} pib.gov.in")
-    def one(kv):   # all lines of a reel run AT THE SAME TIME (tab-closing style), each opens its pages in parallel too
+    title, lines = item["title"], item["lines"]; res = {"reel": item["reel"], "lines": {}, "urls": [], "v": 3}
+    tw = [w for w in re.findall(r"[a-z]{4,}", title.lower()) if w not in STOP]
+    base_off = searx(f"{title} site:gov.in") + searx(f"{title} pib")
+    base = base_off + searx(title)
+    def one(kv):
         key, line = kv
         nums, names, words = keywords(line)
         if not nums and not names: return key, None   # question / comparison / trick: nothing to source
-        q = f"{title} " + " ".join((names[:3] + nums[:3] + words[:3]))
-        urls = searx(q) + base
-        seen, cand = set(), []
-        for u in sorted(dict.fromkeys(urls), key=rank):
-            if rank(u) >= 3 or u in seen: continue
-            seen.add(u); cand.append(u)
-            if len(cand) >= 6: break
+        subj = " ".join(dict.fromkeys(names[:3] + words[:4]))          # SUBJECT only - never the line's numbers
+        q = f"{' '.join(tw[:4])} {subj}".strip()
+        off = searx(q + " site:gov.in")                                   # official first
+        urls = off + (searx(q) if sum(rank(u) == 0 for u in off) < 2 else []) + base
+        cand = candidates(urls, 5)
         ex = []
-        with cf.ThreadPoolExecutor(6) as ex_:
+        with cf.ThreadPoolExecutor(5) as ex_:
             for u, t in zip(cand, ex_.map(fetch, cand)):
-                if t: ex += excerpts(t, line, u)
-        ex.sort(key=lambda e: rank(e["url"]))
-        return key, ex[:8]
+                if t: ex += windows(t, tw, line, u)
+        ex.sort(key=lambda e: (rank(e["url"]), -e["score"]))
+        return key, ex[:6]
     with cf.ThreadPoolExecutor(4) as pool:
         for key, ex in pool.map(one, list(lines.items())):
             if ex is None: continue
