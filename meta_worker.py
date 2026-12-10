@@ -109,6 +109,7 @@ JS_FU_COUNT = r"""(head)=>{
  const rx=new RegExp(head.trim().split(/\s+/).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+'),'g');
  let c=0, m; while((m=rx.exec(raw))!==null){ c++; if(m.index===rx.lastIndex) rx.lastIndex++; } return c;
 }"""
+ACC_FAST = re.sub(r"\D", "", ACCOUNT) in ("24", "25", "26")   # 10 Dec staged roll-out of the fast follow-up sender
 def fu_head(it): return " ".join(it["prompt"].split()[:8])
 def fu_tail(it): return " ".join(it["prompt"].split()[-8:])
 def read_ans(pg, it):
@@ -226,7 +227,7 @@ def close(pg):
 def heartbeat(extra=None):
     hb = {"t": time.time(), "at": time.strftime("%F %T"), "minutes": round((time.time() - T0) / 60, 1), "account": ACCOUNT, "tabs": TABS,
           "open": sum(1 for it in ITEMS.values() if not it.get("finished")), **CNT, "account_stop": STOP["v"], "claiming": claiming()}
-    hb["name"] = CFG.get("name"); hb["fu"] = 2 if CFG.get("fu_fast") else 1
+    hb["name"] = CFG.get("name"); hb["fu"] = 2 if (CFG.get("fu_fast") or ACC_FAST) else 1
     if CLIPS_ON: hb.update(clips=1, clip_off=CLIP["off"])   # 6 Dec clips: lane feeds clip jobs ONLY to a worker that reports clips=1
     if extra: hb.update(extra)
     put(DIR + "hb_" + CFG.get("name", "x") + ".json", json.dumps(hb), "application/json")   # one heartbeat file per worker run
@@ -700,7 +701,7 @@ with sync_playwright() as p:
             send_group(new_[i:i + TABS]); heartbeat({"phase": "sending"})
         for i in range(0, len(fu_), TABS):
             if STOP["v"]: break
-            (send_followups_fast if CFG.get("fu_fast") else send_followups)(fu_[i:i + TABS]); heartbeat({"phase": "sending follow-ups"})
+            (send_followups_fast if (CFG.get("fu_fast") or ACC_FAST) else send_followups)(fu_[i:i + TABS]); heartbeat({"phase": "sending follow-ups"})
         for it in fresh:
             if not it.get("chat") and R[it["name"]]["state"] == "started": set_state(it, "NOT STARTED (account stop: " + STOP["v"] + ")")
         return bool(got)
