@@ -3,7 +3,7 @@ run-name: B2 vs Google Drive ${{ inputs.mode }}
 on:
   workflow_dispatch:
     inputs:
-      mode: {description: "check or delete", required: true, default: check}
+      mode: {description: "check, copy, verify, delete2 (or old delete)", required: true, default: check}
 permissions: {contents: read}
 concurrency: {group: b2drive, cancel-in-progress: false}
 jobs:
