@@ -20,7 +20,8 @@ RB = os.environ["R2_BUCKET"]; P = "s2work/b2clean/"
 
 def lsf(remote):
 
-    out = subprocess.run(["rclone", "lsf", "-R", "--files-only", "--fast-list", "--format", "psh", "--hash", "SHA1", "--separator", "\t", remote],
+    slow = ["--tpslimit", "6", "--retries", "10", "--low-level-retries", "30"] if remote.startswith("gdrive") else []   # 15 Dec: Drive 403 rate limit cut the listing short
+    out = subprocess.run(["rclone", "lsf", "-R", "--files-only", "--fast-list", "--format", "psh", "--hash", "SHA1", "--separator", "\t"] + slow + [remote],
 
                          capture_output=True, text=True)
 
@@ -31,6 +32,7 @@ def lsf(remote):
         s3.put_object(Bucket=RB, Key=P + "errors_" + remote.replace(":", "_") + ".txt", Body=out.stderr[-200000:].encode("utf-8"))
 
     if not out.stdout.strip(): raise SystemExit("empty listing - stop")
+    if out.returncode and remote.startswith("gdrive"): raise SystemExit("Drive listing incomplete - stop (nothing compared, nothing deleted)")
 
     d = {}
 
