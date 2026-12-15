@@ -1,0 +1,26 @@
+name: b2bigcheck
+run-name: B2 big files read-only check
+on:
+  workflow_dispatch:
+    inputs:
+      shards: {description: "json list", required: true, default: "[0]"}
+      limit: {description: "0 = all", required: true, default: "10"}
+permissions: {contents: read}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy: {fail-fast: false, max-parallel: 6, matrix: {shard: "${{ fromJSON(inputs.shards) }}"}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -s https://rclone.org/install.sh | sudo bash > /dev/null 2>&1 && pip install -q boto3
+      - run: mkdir -p ~/.config/rclone && printf '%s' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+        env: {RCLONE_CONF: "${{ secrets.RCLONE_CONF }}"}
+      - run: python b2drive/bigcheck.py ${{ matrix.shard }} 6 ${{ inputs.limit }}
+        env:
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          CF_R2_ENDPOINT: ${{ secrets.CF_R2_ENDPOINT }}
+          CF_R2_ACCESS_KEY_ID: ${{ secrets.CF_R2_ACCESS_KEY_ID }}
+          CF_R2_SECRET_ACCESS_KEY: ${{ secrets.CF_R2_SECRET_ACCESS_KEY }}
+      - if: always()
+        run: rm -f ~/.config/rclone/rclone.conf
