@@ -1,0 +1,29 @@
+name: private-bundle-test
+run-name: test job
+on:
+  workflow_dispatch:
+    inputs:
+      bundle: {description: "storage key of the job bundle", required: true}
+      script: {description: "file to run", required: true}
+permissions: {contents: read}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      CF_R2_ENDPOINT: ${{ secrets.CF_R2_ENDPOINT }}
+      CF_R2_ACCESS_KEY_ID: ${{ secrets.CF_R2_ACCESS_KEY_ID }}
+      CF_R2_SECRET_ACCESS_KEY: ${{ secrets.CF_R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      BUNDLE: ${{ inputs.bundle }}
+      SCRIPT: ${{ inputs.script }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - run: pip install -q boto3
+      - run: |
+          python - <<'PY'
+          import os, boto3, zipfile
+          s = boto3.client("s3", endpoint_url=os.environ["CF_R2_ENDPOINT"], aws_access_key_id=os.environ["CF_R2_ACCESS_KEY_ID"], aws_secret_access_key=os.environ["CF_R2_SECRET_ACCESS_KEY"], region_name="auto")
+          s.download_file(os.environ["R2_BUCKET"], os.environ["BUNDLE"], "b.zip"); zipfile.ZipFile("b.zip").extractall("job")
+          PY
+      - run: cd job && python -u "$SCRIPT"
