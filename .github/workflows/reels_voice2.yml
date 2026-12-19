@@ -1,5 +1,5 @@
 name: reels-voice2
-run-name: eduorbex reel voices v2 (25 keys in parallel)
+run-name: eduorbex reel voices v2 (13 working keys in parallel)
 # Owner 19 Dec 2026: all 25 free keys at once, ~8.5 min per request, one voice per reel. Log prints counts only, every key masked.
 on:
   workflow_dispatch:
@@ -13,7 +13,8 @@ env:
   GEMINI_KEYS: ${{ secrets.GEMINI_KEYS }}
   CAP: ${{ inputs.cap }}
   RUN_MIN: '330'
-  NSHARD: '25'
+  NSHARD: '13'
+  GOOD: '1,3,4,5,8,9,10,11,12,14,16,19,20'
 permissions: { contents: read }
 jobs:
   voice:
@@ -29,6 +30,5 @@ jobs:
           curl -sSL --fail -o ff.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2025-05-31-14-01/ffmpeg-N-119779-g6c291232cf-linux64-gpl.tar.xz
           tar -xf ff.tar.xz && cp */bin/ffmpeg . && rm -rf ff.tar.xz */
       - run: |
-          for i in $(seq 0 24); do mkdir -p w$i; (cd w$i && SHARD=$i FFMPEG=$GITHUB_WORKSPACE/ff/ffmpeg python ../reels_voice2.py > log.txt 2>&1) & sleep 2; done
+          for i in $(seq 0 12); do mkdir -p w$i; (cd w$i && SHARD=$i FFMPEG=$GITHUB_WORKSPACE/ff/ffmpeg python -u ../reels_voice2.py 2>&1 | sed -u "s/^/[$i] /") & sleep 2; done
           wait
-          for i in $(seq 0 24); do echo "== job $i"; grep -E "pack|VOICED|failed|HELD|STOP|done reel|quota|rests|skipped" w$i/log.txt | tail -n 40; done
