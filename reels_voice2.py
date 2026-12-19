@@ -216,6 +216,7 @@ def parts_of(it):
     return [{"reel": it["reel"], "lang": lg, "voice": it["voice"], "part": j, "of": len(out), "keys": [it["keys"][i] for i in ix],
              "texts": [it["texts"][i] for i in ix], "full_sha": sha(it)} for j, ix in enumerate(out)]
 def norm_native(s): return re.sub(r"[\sA-Za-z0-9\W_]+", "", s)
+ASR_ERR = [""]
 def asr(a):
     """word check: transcribe in 60 s pieces with the free keys"""
     out = []
@@ -225,17 +226,20 @@ def asr(a):
             body = {"contents": [{"role": "user", "parts": [{"inline_data": {"mime_type": "audio/mp3", "data": b64}}]}]}
             req = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{ASR_MODEL}:generateContent", data=json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json", "x-goog-api-key": k})
-            try:
-                r = json.load(urllib.request.urlopen(req, timeout=240)); p = r["candidates"][0]["content"]["parts"][0]
-                got = (p.get("audioTranscription") or {}).get("text") or "".join(x.get("text", "") for x in r["candidates"][0]["content"]["parts"]); break
-            except Exception: time.sleep(3)
+            for t in range(5):
+                try:
+                    r = json.load(urllib.request.urlopen(req, timeout=240)); p = r["candidates"][0]["content"]["parts"][0]
+                    got = (p.get("audioTranscription") or {}).get("text") or "".join(x.get("text", "") for x in r["candidates"][0]["content"]["parts"]); break
+                except urllib.error.HTTPError as e: ASR_ERR[0] = f"HTTP {e.code}"; time.sleep(30 if e.code == 429 else 5)
+                except Exception as e: ASR_ERR[0] = type(e).__name__; time.sleep(5)
+            if got is not None: break
         if got is None: return None
         out.append(got)
     return " ".join(out)
 def word_ok(part, pieces):
     import difflib
     h = asr(np.concatenate(pieces))
-    if h is None: return True, "unchecked"                         # no transcribe key free: keep, listed for a later check
+    if h is None: return True, "unchecked " + ASR_ERR[0]                         # no transcribe key free: keep, listed for a later check
     if part["lang"] == "EN": A, Bh = re.sub(r"\W+", "", " ".join(part["texts"]).lower()), re.sub(r"\W+", "", h.lower())
     else: A, Bh = norm_native(" ".join(part["texts"])), norm_native(h)   # English words may come back in either script: compare the native words
     sim = difflib.SequenceMatcher(None, A, Bh, autojunk=False).ratio() if A else 0; lr = len(Bh) / max(1, len(A))
@@ -270,7 +274,8 @@ def all_done():
 def main():
     global KEYS
     for k in KEYS: print("::add-mask::" + k, flush=True)
-    if NSHARD > 1: KEYS = [KEYS[SHARD % len(KEYS)]]
+    GOOD = [int(x) - 1 for x in os.environ.get("GOOD", "").split(",") if x.strip()] or list(range(len(KEYS)))   # 19 Dec: 12 of 25 keys refuse the free tier
+    if NSHARD > 1: KEYS = [KEYS[GOOD[SHARD % len(GOOD)]]]
     SF = f"state_{SHARD}.json"
     q = get("queue.json", []); st = get(SF, {"done": {}, "tries": {}, "held": {}, "aligned": {}, "parts": {}}); st.setdefault("parts", {})
     uk = f"usage/{pt_day()}_{SHARD}.json"; usage = get(uk, {})
@@ -282,6 +287,11 @@ def main():
         if d and d.get("sha") != sha(it):
             st["done"].pop(id_(it)); st["aligned"].pop(it["reel"], None); [st["parts"].pop(k) for k in list(st["parts"]) if k.startswith(id_(it) + "|")]
             log(f"text changed after voicing: {id_(it)} - voiced again")
+    for o in s3.list_objects_v2(Bucket=B, Prefix=P + "state_").get("Contents", []):
+        if o["Key"].endswith(SF): continue
+        od = json.loads(s3.get_object(Bucket=B, Key=o["Key"])["Body"].read()) or {}
+        for k, v in od.get("parts", {}).items(): st["parts"].setdefault(k, v)
+        for k, v in od.get("done", {}).items(): st["done"].setdefault(k, v)
     full = {id_(it): it for it in q}
     todo = [p for it in q if id_(it) not in st["done"] and id_(it) not in st["held"] for p in parts_of(it)
             if st["parts"].get(pid(p), {}).get("sha") != p["full_sha"]]
@@ -306,12 +316,15 @@ def main():
             log(f"pack {lg} {g[0]} {len(pack)} parts, expected {sec:.0f}s, got {len(a) / SR:.0f}s ({tag})")
             res = split_pack(a, pack + [close], lg)[:-1]            # the closing line (and the end glitch with it) is thrown away
             for p, pieces in zip(pack, res):
-                todo.remove(p); why = "length"
+                todo.remove(p); why = "length/line split"
                 if pieces is not None:
                     ok, why = word_ok(p, pieces)
                     if ok: st["parts"][pid(p)] = {"sec": save_part(p, pieces), "key": tag, "sha": p["full_sha"], "check": why, "voice": g[0]}; continue
                 n = st["tries"][pid(p)] = st["tries"].get(pid(p), 0) + 1
-                log(f"  {pid(p)} failed ({why}) - try {n}")
+                st.setdefault("fails", []).append([pid(p), why, len(a) / SR, sec]); log(f"  {pid(p)} failed ({why}) - try {n}")
+                if len(st["fails"]) <= 3:
+                    enc(a, "dbg.mp3", ["-ac", "1", "-b:a", "48k"]); put_file(f"debug/{SHARD}_{len(st['fails'])}.mp3", "dbg.mp3", "audio/mpeg"); os.remove("dbg.mp3")
+                    put(f"debug/{SHARD}_{len(st['fails'])}.json", {"part": pid(p), "why": why, "got_sec": len(a) / SR, "expected_pack_sec": sec, "texts": [x["texts"] for x in pack]})
                 if n >= 3: st["held"][id_(p)] = f"part {p['part']}: 3 takes failed ({why})"
                 else: todo.append(p)                             # next request of the SAME voice + language
             for k, it in full.items():
