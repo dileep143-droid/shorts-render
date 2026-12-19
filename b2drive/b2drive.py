@@ -156,11 +156,13 @@ def delete2():
         left = lsf(f"b2:{b}"); gone = sum(1 for p in L if p not in left)
         print(b, "asked", len(L), "deleted", gone, "exit", r.returncode)
         s3.put_object(Bucket=RB, Key=f"{P}{b}/deleted2_{time.strftime('%Y%m%d_%H%M')}.txt", Body="\n".join(p for p in L if p not in left).encode("utf-8"))
-def copyrest():   # 19 Dec owner: copy B2 files that are not an exact copy anywhere in Drive into gdrive:B2_REST_20261219/<bucket>, then SHA-1 check. Deletes nothing. Counts only.
+def copyrest():
+    I, N = (int(sys.argv[2]), int(sys.argv[3])) if len(sys.argv) > 3 else (0, 1)   # 19 Dec owner: copy B2 files that are not an exact copy anywhere in Drive into gdrive:B2_REST_20261219/<bucket>, then SHA-1 check. Deletes nothing. Counts only.
     for b in BUCKETS:
-        L = s3.get_object(Bucket=RB, Key=f"{P}rest/{b}.txt")["Body"].read().decode("utf-8").split("\n"); L = [p for p in L if p.strip() and not p.startswith(PROTECT)]
+        L = s3.get_object(Bucket=RB, Key=f"{P}rest/{b}.txt")["Body"].read().decode("utf-8").split("\n"); L = [p for p in L if p.strip() and not p.startswith(PROTECT)]; L = sorted(L)[I::N]
         open("rest.txt", "w", encoding="utf-8").write("\n".join(L))
-        r = subprocess.run(["rclone", "copy", f"b2:{b}", f"gdrive:B2_REST_20261219/{b}", "--files-from-raw", "rest.txt", "--transfers", "24", "--checkers", "24", "--drive-chunk-size", "64M", "--tpslimit", "8", "--retries", "5", "--low-level-retries", "30", "-q", "--log-file", "copy.log"])
+        r = subprocess.run(["rclone", "copy", f"b2:{b}", f"gdrive:B2_REST_20261219/{b}", "--files-from-raw", "rest.txt", "--transfers", "8", "--checkers", "8", "--drive-chunk-size", "64M", "--tpslimit", "4", "--no-traverse", "--retries", "5", "--low-level-retries", "30", "-q", "--log-file", "copy.log"])
+        if N > 1: print(b, "shard", I, "of", N, "listed", len(L), "copy_exit", r.returncode); continue
         c = subprocess.run(["rclone", "check", f"b2:{b}", f"gdrive:B2_REST_20261219/{b}", "--files-from-raw", "rest.txt", "--one-way", "--tpslimit", "8", "--match", "m.txt", "--differ", "d.txt", "--missing-on-dst", "x.txt", "-q"], capture_output=True, text=True)
         n = lambda f: sum(1 for l in open(f, encoding="utf-8") if l.strip()) if os.path.exists(f) else 0
         print(b, "listed", len(L), "copy_exit", r.returncode, "same_sha1", n("m.txt"), "differ", n("d.txt"), "missing", n("x.txt"))
