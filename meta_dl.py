@@ -19,12 +19,11 @@ with sync_playwright() as p:
     cards = pg.locator("button", has_text=rx); print("matching file cards:", cards.count(), flush=True)
     ok = 0
     if n:
-        b = cards.last.get_by_label("Download artifact") if cards.count() else dls.last
-        if b.count() == 0: b = dls.last
-        b.scroll_into_view_if_needed()
-        with pg.expect_download(timeout=180000) as d: b.click()
-        data = open(d.value.path(), "rb").read()
-        S3.put_object(Bucket=B, Key=J["out"], Body=data, ContentType=J.get("ct","audio/mpeg")); ok = len(data)
+        for k in range(min(int(J.get("last", 1)), n)):
+            b = dls.nth(n - 1 - k); b.scroll_into_view_if_needed()
+            with pg.expect_download(timeout=180000) as d: b.click()
+            data = open(d.value.path(), "rb").read(); key = J["out"] + ("" if k == 0 else f".{k}")
+            S3.put_object(Bucket=B, Key=key, Body=data); ok += len(data); print("file", k, "bytes", len(data), flush=True)
     else:
         S3.put_object(Bucket=B, Key=J["out"] + ".debug.png", Body=pg.screenshot(full_page=False))
     print("saved bytes:", ok, flush=True)
