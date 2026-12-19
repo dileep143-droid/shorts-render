@@ -24,7 +24,7 @@ with sync_playwright() as p:
         b.scroll_into_view_if_needed()
         with pg.expect_download(timeout=180000) as d: b.click()
         data = open(d.value.path(), "rb").read()
-        S3.put_object(Bucket=B, Key=J["out"], Body=data, ContentType="audio/mpeg"); ok = len(data)
+        S3.put_object(Bucket=B, Key=J["out"], Body=data, ContentType=J.get("ct","audio/mpeg")); ok = len(data)
     else:
         S3.put_object(Bucket=B, Key=J["out"] + ".debug.png", Body=pg.screenshot(full_page=False))
     print("saved bytes:", ok, flush=True)
