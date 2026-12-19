@@ -8,19 +8,25 @@ J = json.loads(S3.get_object(Bucket=B, Key=sys.argv[1])["Body"].read())   # {ses
 open("/tmp/st.json", "wb").write(S3.get_object(Bucket=B, Key=J["session"])["Body"].read())
 with sync_playwright() as p:
     br = p.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
-    ctx = br.new_context(storage_state="/tmp/st.json", accept_downloads=True, viewport={"width": 1280, "height": 900}, locale="en-IN")
+    ctx = br.new_context(storage_state="/tmp/st.json", accept_downloads=True, viewport={"width": 1280, "height": 900}, locale="en-IN", user_agent=J.get("ua") or None)
     pg = ctx.new_page(); pg.set_default_timeout(90000)
     pg.goto(J["chat"], wait_until="domcontentloaded", timeout=120000); pg.wait_for_timeout(15000)
-    btns = pg.locator("button", has_text=J["match"])
-    n = btns.count(); print("matching file buttons:", n, flush=True)
+    import re
+    for _ in range(6):   # long chats load lazily: scroll to the end
+        pg.mouse.wheel(0, 20000); pg.wait_for_timeout(2500)
+    dls = pg.get_by_label("Download artifact"); n = dls.count(); print("download buttons:", n, flush=True)
+    rx = re.compile(J["match"].replace("_", "(_|_x5f_)"))
+    cards = pg.locator("button", has_text=rx); print("matching file cards:", cards.count(), flush=True)
     ok = 0
     if n:
-        b = btns.nth(n - 1); b.scroll_into_view_if_needed()
-        dl_btn = b.get_by_label("Download artifact")
-        if dl_btn.count() == 0: dl_btn = pg.get_by_label("Download artifact").last
-        with pg.expect_download(timeout=180000) as d: dl_btn.click()
-        path = d.value.path(); data = open(path, "rb").read()
+        b = cards.last.get_by_label("Download artifact") if cards.count() else dls.last
+        if b.count() == 0: b = dls.last
+        b.scroll_into_view_if_needed()
+        with pg.expect_download(timeout=180000) as d: b.click()
+        data = open(d.value.path(), "rb").read()
         S3.put_object(Bucket=B, Key=J["out"], Body=data, ContentType="audio/mpeg"); ok = len(data)
+    else:
+        S3.put_object(Bucket=B, Key=J["out"] + ".debug.png", Body=pg.screenshot(full_page=False))
     print("saved bytes:", ok, flush=True)
     br.close()
 sys.exit(0 if ok else 1)
