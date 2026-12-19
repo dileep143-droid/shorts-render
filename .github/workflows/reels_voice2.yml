@@ -1,0 +1,34 @@
+name: reels-voice2
+run-name: eduorbex reel voices v2 (25 keys in parallel)
+# Owner 19 Dec 2026: all 25 free keys at once, ~8.5 min per request, one voice per reel. Log prints counts only, every key masked.
+on:
+  workflow_dispatch:
+    inputs:
+      cap: { description: 'max requests per key per Pacific day', required: false, default: '10' }
+concurrency: { group: reels-voice2, cancel-in-progress: false }
+env:
+  CF_R2_ENDPOINT: ${{ secrets.CF_R2_ENDPOINT }}
+  CF_R2_ACCESS_KEY_ID: ${{ secrets.CF_R2_ACCESS_KEY_ID }}
+  CF_R2_SECRET_ACCESS_KEY: ${{ secrets.CF_R2_SECRET_ACCESS_KEY }}
+  GEMINI_KEYS: ${{ secrets.GEMINI_KEYS }}
+  CAP: ${{ inputs.cap }}
+  RUN_MIN: '330'
+  NSHARD: '25'
+permissions: { contents: read }
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q boto3 numpy
+      - run: |
+          mkdir -p ff && cd ff
+          curl -sSL --fail -o ff.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2025-05-31-14-01/ffmpeg-N-119779-g6c291232cf-linux64-gpl.tar.xz
+          tar -xf ff.tar.xz && cp */bin/ffmpeg . && rm -rf ff.tar.xz */
+      - run: |
+          for i in $(seq 0 24); do mkdir -p w$i; (cd w$i && SHARD=$i FFMPEG=$GITHUB_WORKSPACE/ff/ffmpeg python ../reels_voice2.py > log.txt 2>&1) & sleep 2; done
+          wait
+          for i in $(seq 0 24); do echo "== job $i"; grep -E "pack|VOICED|failed|HELD|STOP|done reel|quota|rests|skipped" w$i/log.txt | tail -n 40; done
