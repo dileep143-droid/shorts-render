@@ -1,0 +1,48 @@
+name: android_probe
+on:
+  workflow_dispatch: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Audio sink
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils sox >/dev/null
+          pulseaudio -D --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=rec
+          pactl set-default-sink rec
+          sox -n -r 44100 -c 2 tone.wav synth 6 sine 440 vol 0.5
+      - name: Android with Play Store
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          QEMU_AUDIO_DRV: pa
+        with:
+          api-level: 34
+          target: google_apis_playstore
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: |
+            adb shell getprop ro.build.version.release
+            adb push tone.wav /sdcard/Download/tone.wav
+            (timeout 25 parecord --device=rec.monitor --file-format=wav host_rec.wav &) ; sleep 2
+            adb shell am start -a android.intent.action.VIEW -d file:///sdcard/Download/tone.wav -t audio/wav || true
+            sleep 15
+            adb exec-out screencap -p > screen.png
+            adb shell pm list packages | grep -c . 
+            adb shell pm list packages | grep -i vending || true
+            sleep 10; ls -la host_rec.wav screen.png || true
+            sox host_rec.wav -n stat 2>&1 | grep -E "Maximum amplitude|RMS     amplitude" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe
+          path: |
+            host_rec.wav
+            screen.png
+          retention-days: 1
