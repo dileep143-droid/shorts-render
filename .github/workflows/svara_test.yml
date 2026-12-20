@@ -1,0 +1,21 @@
+name: svara_test
+on:
+  workflow_dispatch:
+    inputs:
+      job: {required: true}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers accelerate snac soundfile boto3
+      - run: python tts/svara_test.py
+        env:
+          EP: ${{ secrets.CF_R2_ENDPOINT }}
+          AK: ${{ secrets.CF_R2_ACCESS_KEY_ID }}
+          SK: ${{ secrets.CF_R2_SECRET_ACCESS_KEY }}
+          BK: ${{ secrets.R2_BUCKET }}
+          JOB: ${{ inputs.job }}
