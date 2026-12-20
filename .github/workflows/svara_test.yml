@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.11'}
-      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers accelerate snac soundfile boto3
+      - run: pip install -q torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu && pip install -q "transformers==4.51.3" accelerate snac soundfile boto3
       - run: python tts/svara_test.py
         env:
           EP: ${{ secrets.CF_R2_ENDPOINT }}
