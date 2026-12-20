@@ -12,7 +12,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Audio sink
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils sox >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils sox scrcpy >/dev/null; scrcpy --version | head -1
           pulseaudio -D --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=rec
           pactl set-default-sink rec
@@ -30,19 +30,22 @@ jobs:
           script: |
             adb shell getprop ro.build.version.release
             adb push tone.wav /sdcard/Download/tone.wav
-            (timeout 25 parecord --device=rec.monitor --file-format=wav host_rec.wav &) ; sleep 2
+            (timeout 25 parecord --device=rec.monitor --file-format=wav host_rec.wav &) ; (timeout 25 scrcpy --no-video --no-playback --no-window --record=scr_rec.wav > scr.log 2>&1 &) ; sleep 4
             adb shell am start -a android.intent.action.VIEW -d file:///sdcard/Download/tone.wav -t audio/wav || true
             sleep 15
             adb exec-out screencap -p > screen.png
             adb shell pm list packages | grep -c . 
             adb shell pm list packages | grep -i vending || true
             sleep 10; ls -la host_rec.wav screen.png || true
-            sox host_rec.wav -n stat 2>&1 | grep -E "Maximum amplitude|RMS     amplitude" || true
+            sox host_rec.wav -n stat 2>&1 | grep -E "Maximum amplitude" || true; cat scr.log | tail -5; sox scr_rec.wav -n stat 2>&1 | grep -E "Maximum amplitude|Length" || true
+            adb shell am start -a android.intent.action.VIEW -d 'market://details?id=com.facebook.stella' ; sleep 12; adb exec-out screencap -p > play.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: probe
           path: |
             host_rec.wav
+            scr_rec.wav
             screen.png
+            play.png
           retention-days: 1
