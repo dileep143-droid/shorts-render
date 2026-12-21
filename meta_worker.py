@@ -30,6 +30,8 @@ S3 = boto3.client("s3", endpoint_url=os.environ["CF_R2_ENDPOINT"], aws_access_ke
                   aws_secret_access_key=os.environ["CF_R2_SECRET_ACCESS_KEY"], region_name="auto", config=Config(signature_version="s3v4"))
 B = "eduorbex-media"
 CFG = json.loads(S3.get_object(Bucket=B, Key=sys.argv[1])["Body"].read())
+if CFG.get("lane") == "drive" and os.environ.get("DRIVE_LANE"):   # 21 Dec owner: job files on Google Drive, not R2 (polling cost)
+    exec(open("drive_s3.py", encoding="utf-8").read()); S3 = LaneS3(S3)
 # owner 5 Dec 13:40 RACE: the same worker cfg is started on GitHub + Kaggle accounts at once. The FIRST host to get here claims it
 # (R2 write that only succeeds if nobody wrote it before) and runs; every other copy exits HERE - before the browser opens, so one
 # Meta account is never logged in twice.
