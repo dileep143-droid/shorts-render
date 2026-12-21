@@ -3,7 +3,8 @@
 # Google Drive folder (file name = full key); worker configs (s2work/ai_lane/workers/w<a>_*.json) and everything else stay on R2.
 # Drive login = limited "drive.file" scope (sees only files this app made). Credentials: env DRIVE_LANE (json) or the laptop file.
 # One folder listing per process every LIST_S seconds answers all "does it exist / list prefix" questions, so polling costs ~3 calls/min.
-import os, io, re, json, time, threading, datetime
+import os, io, re, json, time, threading
+import datetime as _DTM   # 21 Dec: own name - judge.py does 'from datetime import datetime' in the same namespace
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload, MediaIoBaseDownload
@@ -129,4 +130,4 @@ class LaneS3:
     def __getattr__(self, n): return getattr(self.real, n)
 
 
-def _dt(s): return datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+def _dt(s): return _DTM.datetime.fromisoformat(s.replace("Z", "+00:00"))
