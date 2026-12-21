@@ -1,0 +1,13 @@
+name: geo
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  g:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for i in 1 2; do curl -s https://ipinfo.io/json | python3 -c "import json,sys; d=json.load(sys.stdin); print('country', d.get('country'), '| region', d.get('region'), '| city', d.get('city'), '| network', d.get('org'))"; done
+          curl -s https://ipapi.co/json/ | python3 -c "import json,sys; d=json.load(sys.stdin); print('second source: country', d.get('country_name'), '| region', d.get('region'))"
+          date
