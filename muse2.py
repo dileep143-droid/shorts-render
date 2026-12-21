@@ -38,6 +38,15 @@ with sync_playwright() as p:
                 loc = pg.get_by_role(role, name=re.compile(pat, re.I))
                 if loc.count(): hit = loc.first; break
             if hit: break
+        if not hit:   # 21 Dec: the Sign up button sits inside a Meta frame - look by visible text in every frame
+            for fr in pg.frames:
+                for word in ("Sign up", "Continue", "Allow", "Accept", "Agree", "Next", "Get started"):
+                    loc = fr.get_by_text(word, exact=True)
+                    if loc.count():
+                        try:
+                            if loc.first.is_visible(): hit = loc.first; break
+                        except Exception: pass
+                if hit: break
         if not hit: state = "NO BUTTON FOUND"; break
         try: hit.click(timeout=15000)
         except Exception: state = "CLICK FAILED"; break
