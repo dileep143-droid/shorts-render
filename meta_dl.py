@@ -34,6 +34,7 @@ if "list" in J:   # 22 Dec: batch - one browser, many files. {list:[{session,cha
                 pg.close()
             ctx.close()
         br.close()
+    if J.get("done"): S3.put_object(Bucket=B, Key=J["done"], Body=str(good).encode())
     print("batch saved", good, "of", len(J["list"]), flush=True); sys.exit(0)
 
 open("/tmp/st.json", "wb").write(S3.get_object(Bucket=B, Key=J["session"])["Body"].read())
