@@ -14,6 +14,28 @@ if os.environ.get("DRIVE_LANE") and sys.argv[1].startswith("s2work/ai_lane/"):  
 
 J = json.loads(S3.get_object(Bucket=B, Key=sys.argv[1])["Body"].read())   # {session, chat, match, out}
 
+if "list" in J:   # 22 Dec: batch - one browser, many files. {list:[{session,chat,out}]}
+    good = 0
+    with sync_playwright() as p:
+        br = p.chromium.launch(headless=True, args=["--disable-blink-features=AutomationControlled"])
+        for ses in dict.fromkeys(x["session"] for x in J["list"]):
+            open("/tmp/st.json", "wb").write(S3.get_object(Bucket=B, Key=ses)["Body"].read())
+            ctx = br.new_context(storage_state="/tmp/st.json", accept_downloads=True, viewport={"width": 1280, "height": 900}, locale="en-IN")
+            for x in [y for y in J["list"] if y["session"] == ses]:
+                pg = ctx.new_page()
+                try:
+                    pg.set_default_timeout(60000); pg.goto(x["chat"], wait_until="domcontentloaded", timeout=90000)
+                    b = pg.get_by_label("Download artifact"); b.first.wait_for(state="attached", timeout=45000)
+                    for _ in range(3): pg.mouse.wheel(0, 20000); pg.wait_for_timeout(1500)
+                    b = b.nth(b.count() - 1); b.scroll_into_view_if_needed()
+                    with pg.expect_download(timeout=90000) as d: b.click()
+                    S3.put_object(Bucket=B, Key=x["out"], Body=open(d.value.path(), "rb").read()); good += 1
+                except Exception as e: print("miss", type(e).__name__, flush=True)
+                pg.close()
+            ctx.close()
+        br.close()
+    print("batch saved", good, "of", len(J["list"]), flush=True); sys.exit(0)
+
 open("/tmp/st.json", "wb").write(S3.get_object(Bucket=B, Key=J["session"])["Body"].read())
 
 with sync_playwright() as p:
