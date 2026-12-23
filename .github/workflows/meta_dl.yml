@@ -2,7 +2,7 @@ name: meta-dl
 on:
   workflow_dispatch:
     inputs:
-      job: { description: 'R2 key of the download job json', required: true }
+      job: { description: 'name of the download job file on Drive', required: true }
 permissions:
   contents: read
 jobs:
@@ -10,13 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      CF_R2_ENDPOINT: ${{ secrets.CF_R2_ENDPOINT }}
-      CF_R2_ACCESS_KEY_ID: ${{ secrets.CF_R2_ACCESS_KEY_ID }}
-      CF_R2_SECRET_ACCESS_KEY: ${{ secrets.CF_R2_SECRET_ACCESS_KEY }}
       DRIVE_LANE: ${{ secrets.DRIVE_LANE }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -q playwright==1.48.0 boto3 google-api-python-client google-auth > /dev/null && python -m playwright install --with-deps chromium > /dev/null 2>&1
+      - run: pip install -q playwright==1.48.0 google-api-python-client google-auth > /dev/null && python -m playwright install --with-deps chromium > /dev/null 2>&1
       - run: python meta_dl.py "${{ inputs.job }}"
