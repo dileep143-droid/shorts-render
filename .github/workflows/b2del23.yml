@@ -1,0 +1,24 @@
+name: b2del23
+run-name: b2del23 ${{ inputs.mode }} ${{ inputs.limit }}
+on:
+  workflow_dispatch:
+    inputs:
+      mode: {required: true, default: "plan"}
+      limit: {required: false, default: ""}
+concurrency: {group: "b2del23"}
+permissions: {contents: read}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -s https://rclone.org/install.sh | sudo bash > /dev/null 2>&1
+      - run: mkdir -p ~/.config/rclone && printf '%s' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+        env: {RCLONE_CONF: "${{ secrets.RCLONE_CONF }}"}
+      - run: python b2drive/b2del23.py "$MODE"
+        env:
+          MODE: ${{ inputs.mode }}
+          LIMIT: ${{ inputs.limit }}
+      - if: always()
+        run: rm -f ~/.config/rclone/rclone.conf
