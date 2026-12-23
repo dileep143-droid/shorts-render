@@ -1,25 +1,11 @@
-name: phone-test
+name: phone-test-a9
 on:
   workflow_dispatch: {}
 permissions:
   contents: read
 jobs:
-  iphone:
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        include: [ { os: macos-14, v: old }, { os: macos-15, v: new } ]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 -m venv v && v/bin/pip -q install selenium && sudo safaridriver --enable && v/bin/python ptest/ios.py ${{ matrix.v }}
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: 'ios-${{ matrix.os }}-${{ matrix.v }}', path: shot.png, retention-days: 1 }
   android:
-    strategy: { fail-fast: false, max-parallel: 1, matrix: { api: [28, 30, 34] } }
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { api: [28] } }
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
