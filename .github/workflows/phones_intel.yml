@@ -7,14 +7,16 @@ jobs:
   iphone:
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
-        include: [ { os: macos-15-intel, v: new } ]
+        include: [ { os: macos-15-intel, v: old }, { os: macos-15-intel, v: new } ]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m venv v && v/bin/pip -q install selenium && sudo safaridriver --enable && v/bin/python ptest/ios.py ${{ matrix.v }}
+      - if: ${{ matrix.v == 'new' && always() }}
+        run: v/bin/pip -q install playwright && v/bin/playwright install webkit > /dev/null && v/bin/python ptest/wk.py iPhone multi 'iPhone 13' 0
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'ios-${{ matrix.os }}-${{ matrix.v }}', path: shot.png, retention-days: 1 }
+        with: { name: 'ios-${{ matrix.os }}-${{ matrix.v }}', path: 'shot*.png', retention-days: 1 }
