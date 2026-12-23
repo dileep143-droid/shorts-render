@@ -5,7 +5,7 @@ from selenium.webdriver.safari.service import Service
 want=sys.argv[1]; d=json.loads(subprocess.check_output(['xcrun','simctl','list','devices','available','-j']))['devices']
 rt=sorted([k for k in d if 'iOS' in k and any('iPhone' in x['name'] for x in d[k])],key=lambda k:[int(x) for x in re.findall(r'\d+',k)]); print('iOS versions here:',[re.sub(r'.*iOS-','',k) for k in rt],flush=True)
 r=rt[0] if want=='old' else rt[-1]; P=[x for x in d[r] if 'iPhone' in x['name']]; x=next((p for p in P if 'SE' in p['name']),P[0]) if want=='old' else P[-1]
-subprocess.run(['xcrun','simctl','boot',x['udid']]); subprocess.run(['xcrun','simctl','bootstatus',x['udid']],timeout=400)
+subprocess.run(['xcrun','simctl','boot',x['udid']]); subprocess.run(['xcrun','simctl','bootstatus',x['udid']],timeout=600,stdout=subprocess.DEVNULL)
 subprocess.run(['xcrun','simctl','openurl',x['udid'],'https://example.com']); time.sleep(45)   # let the simulator and Safari finish their first start
 from selenium.webdriver.remote.remote_connection import RemoteConnection
 try: RemoteConnection.set_timeout(400)
@@ -19,7 +19,7 @@ except Exception: CC=None
 o.set_capability('platformName','iOS'); o.set_capability('safari:useSimulator',True); o.set_capability('safari:deviceUDID',x['udid'])
 for k in range(3):
     try:
-        sv=Service(); sv.start(); from selenium.webdriver.remote.webdriver import WebDriver
+        sv=Service(executable_path='/usr/bin/safaridriver'); sv.start(); from selenium.webdriver.remote.webdriver import WebDriver
         CC.remote_server_addr=sv.service_url; w=WebDriver(command_executor=RemoteConnection(client_config=CC),options=o); break
     except Exception as e: print('retry',str(e)[:150],flush=True); time.sleep(20)
 w.set_script_timeout(60); w.get('https://reel-player-test-1223.pages.dev/?m='+(sys.argv[2] if len(sys.argv)>2 else 'multi')); J=lambda s:w.execute_script('return '+s)
