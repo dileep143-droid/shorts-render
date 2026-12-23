@@ -1,0 +1,19 @@
+name: phone-test-tap
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  iphone_tap:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { v: ["18", "26"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p $RUNNER_TEMP/idb && curl -sL https://github.com/facebook/idb/releases/download/v1.1.8/idb-companion.universal.tar.gz | tar xz -C $RUNNER_TEMP/idb
+          C=$(find $RUNNER_TEMP/idb -name idb_companion -type f | head -1); echo "RESULT companion $C"; "$C" --version || true
+          echo "IDBC=$C" >> $GITHUB_ENV
+          python3 -m venv v && v/bin/pip -q install fb-idb && echo "$PWD/v/bin" >> $GITHUB_PATH
+      - run: python3 ptest/app/run2.py ${{ matrix.v }} tap
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "tap-${{ matrix.v }}", path: "shot*.png", retention-days: 1 }
