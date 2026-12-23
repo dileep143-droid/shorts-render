@@ -61,7 +61,7 @@ for f in V:
 say('may be deleted',len(OK),f"{sum(f['contentLength'] for f in OK)/1e9:.2f} GB",'| kept, not proven',len(NO),f"{sum(f['contentLength'] for f in NO)/1e9:.4f} GB"); say('kept groups',dict(collections.Counter('in proof list' if f['fileId'] in P else 'no proof' for f in NO)))
 if MODE=='delete':
     assert OK and len(NO)<=len(V)*.01,'too many unproven, stop'
-    n=f'/tmp/b2_deleted_{time.strftime("%d%H%M%S")}.jsonl'; open(n,'w',encoding='utf-8').write('\n'.join(json.dumps({'id':f['fileId'],'name':f['fileName'],'bucket':f['bucket'],'size':f['contentLength'],'at':P[f['fileId']]['at']},ensure_ascii=False) for f in OK)); assert rc('copy',n,S+'deleted_lists/')==0 and rc('check','/tmp/',S+'deleted_lists/','--one-way','--include',os.path.basename(n))==0; say('list of names saved on Drive')
+    os.makedirs('/tmp/del',exist_ok=True); n=f'/tmp/del/b2_deleted_{time.strftime("%d%H%M%S")}.jsonl'; open(n,'w',encoding='utf-8').write('\n'.join(json.dumps({'id':f['fileId'],'name':f['fileName'],'bucket':f['bucket'],'size':f['contentLength'],'at':P[f['fileId']]['at']},ensure_ascii=False) for f in OK)); assert rc('copy',n,S+'deleted_lists/')==0,'list not saved'; assert rc('check','/tmp/del',S+'deleted_lists/','--one-way')==0,'list differs'; say('list of names saved on Drive')
     C=collections.Counter()
     def d(f):
         try: post('b2_delete_file_version',{'fileName':f['fileName'],'fileId':f['fileId']}); return 'ok'
