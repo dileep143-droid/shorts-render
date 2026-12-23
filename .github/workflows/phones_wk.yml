@@ -1,0 +1,12 @@
+name: phone-test-wk
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  safari_engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { m: ["multi", "multi&fb=1"] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip -q install playwright && playwright install --with-deps webkit > /dev/null 2>&1
+      - run: python ptest/wk2.py iPhone "${{ matrix.m }}" 'iPhone 13' 0
