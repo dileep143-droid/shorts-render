@@ -21,6 +21,6 @@ def until(e,t=90):
     while time.time()-t0<t:
         if J(e): return round(time.time()-t0,1)
         time.sleep(.2)
-L=until("typeof R!='undefined'&&!!R&&au.readyState>=1"); J("document.getElementById('p').click()"); S=until("au.currentTime>.15&&!V[on].paused&&V[on].currentTime>0"); time.sleep(12); a=J("[au.currentTime,cur,LOG.wait]"); J("[...document.querySelectorAll('.l')].find(b=>b.dataset.l=='hi').click()"); H=until("lang=='hi'&&!au.paused&&!V[on].paused"); time.sleep(4); J('seek(.75)'); time.sleep(.5); K=until("!au.paused&&!V[on].paused&&V[on].ready"); E=until('au.ended',50)
+L=until("typeof R!='undefined'&&!!R&&cur>=0&&V.some(v=>v.ready)"); J("document.getElementById('p').click()"); S=until("au.currentTime>.15&&!V[on].paused&&V[on].currentTime>0"); time.sleep(12); a=J("[au.currentTime,cur,LOG.wait]"); J("[...document.querySelectorAll('.l')].find(b=>b.dataset.l=='hi').click()"); H=until("lang=='hi'&&!au.paused&&!au.muted&&!V[on].paused&&V[on].currentTime>0"); time.sleep(4); J('seek(.75)'); time.sleep(.5); K=until("!au.paused&&!V[on].paused&&V[on].ready"); E=until('au.ended',50)
 z=J("({last:cur==R.n-1,w:LOG.wait,rt:LOG.retry,st:LOG.status,sync:LOG.sync.slice().sort((a,b)=>a-b)[Math.floor(LOG.sync.length/2)],ua:navigator.userAgent,msg:document.getElementById('m').textContent})"); subprocess.run('adb exec-out screencap -p > shot.png',shell=True)
 print('RESULT Android API',api,'| loaded',L,'| playing',S,'| after 12 s',a,'| Hindi',H,'| skip',K,'| ended',E,'|',z,flush=True); sys.exit(0 if E is not None and S is not None else 1)
