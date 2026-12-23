@@ -40,7 +40,7 @@ if MODE.startswith('b2'):
             r=post('b2_list_file_versions',{'bucketId':b['bucketId'],'maxFileCount':1000,**nx}); V+=[dict(f,bucket=b['bucketName']) for f in r['files'] if f['action']=='upload']
             if not r.get('nextFileName') or (LIM and len(V)>30000): break
             nx={'startFileName':r['nextFileName'],'startFileId':r['nextFileId']}
-    def h(f): x=f.get('contentSha1'); return x if x and re.fullmatch('[0-9a-f]{40}',x) else (f.get('fileInfo') or {}).get('large_file_sha1')
+    def h(f): x=(f.get('contentSha1') or '').replace('unverified:',''); return x if x and re.fullmatch('[0-9a-f]{40}',x) else (f.get('fileInfo') or {}).get('large_file_sha1')
     G=collections.OrderedDict()
     for f in V: G.setdefault((h(f) or f['fileId'],f['contentLength']),[]).append(f)   # same sha1+size = one copy, every version is written in the index
     say('B2 versions',len(V),'unique contents',len(G),f"{sum(k[1] for k in G)/1e9:.2f} GB")
