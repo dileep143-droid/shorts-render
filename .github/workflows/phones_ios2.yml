@@ -1,0 +1,20 @@
+name: phone-test-ios2
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  iphone:
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: [ { os: macos-15-intel, v: old }, { os: macos-15-intel, v: new } ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv v && v/bin/pip -q install selenium && sudo safaridriver --enable && v/bin/python ptest/ios2.py ${{ matrix.v }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'ios-${{ matrix.os }}-${{ matrix.v }}', path: 'shot*.png', retention-days: 1 }
