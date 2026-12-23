@@ -1,18 +1,12 @@
-# 19 Dec owner: download a Meta "artifact" audio file from one of our Meta chats into PRIVATE R2. Public log: counts only.
+# 19 Dec owner: download a Meta "artifact" audio file from one of our Meta chats onto the private Drive lane. Public log: counts only.
 
-import os, sys, json, boto3
+import os, sys, json
 
 from playwright.sync_api import sync_playwright
 
-S3 = boto3.client("s3", endpoint_url=os.environ["CF_R2_ENDPOINT"], aws_access_key_id=os.environ["CF_R2_ACCESS_KEY_ID"],
-
-                  aws_secret_access_key=os.environ["CF_R2_SECRET_ACCESS_KEY"], region_name="auto")
-
-B = os.environ.get("R2_BUCKET", "eduorbex-media")
-if os.environ.get("DRIVE_LANE") and sys.argv[1].startswith("s2work/ai_lane/"):   # 21 Dec owner: job + audio on Google Drive, not R2 (cost)
-    exec(open("drive_s3.py", encoding="utf-8").read()); S3 = LaneS3(S3)
-
-J = json.loads(S3.get_object(Bucket=B, Key=sys.argv[1])["Body"].read())   # {session, chat, match, out}
+# 23 Dec 2026 owner: R2 is never used. Job, login and audio are on Google Drive only.
+exec(open("drive_only.py", encoding="utf-8").read()); B = "drive"
+J = json.loads(boot_get(sys.argv[1])); S3 = LaneS3(None, J.get("folder"))   # {folder, session, chat, match, out}
 
 if "list" in J:   # 22 Dec: batch - one browser, many files. {list:[{session,chat,out}]}
     good = 0
