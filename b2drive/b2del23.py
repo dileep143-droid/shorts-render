@@ -12,6 +12,22 @@ for f in os.listdir('/tmp/idx'):
         if r.get('proven') and r.get('at'): P[r['id']]=r
 o=subprocess.run(['rclone','lsjson','-R','--files-only','--no-modtime','--no-mimetype',DEST],capture_output=True); assert o.returncode==0
 D={x['Path']:x['Size'] for x in json.loads(o.stdout)}; say('proof records',len(P),'files on Drive now',len(D))
+if MODE=='verify':   # read everything back from Drive: open every small-file pack; compare the sha1 of every big file
+    import tarfile,hashlib
+    o=subprocess.run(['rclone','lsjson','-R','--files-only','--hash','--no-modtime','--no-mimetype',DEST],capture_output=True); H={x['Path']:(x.get('Hashes') or {}).get('sha1') for x in json.loads(o.stdout)}
+    big=[r for r in P.values() if '::' not in r['at']]; say('big files right',sum(bool(r['sha1']) and H.get(r['at'])==r['sha1'] for r in big),'of',len(big))
+    N=collections.defaultdict(dict); [N[r['at'].split('::')[0]].__setitem__(r['at'].split('::',1)[1],r['sha1']) for r in P.values() if '::' in r['at']]
+    good=tot=0
+    for t,w in sorted(N.items()):
+        tot+=len(w); seen=0; rc('copy',DEST+'/_small_files_packed/'+t,'/tmp/t/')
+        try:
+            with tarfile.open('/tmp/t/'+t) as T:
+                for m in T:
+                    if m.isfile() and w.get(m.name) and hashlib.sha1(T.extractfile(m).read()).hexdigest()==w[m.name]: seen+=1; w[m.name]=None
+            os.remove('/tmp/t/'+t)
+        except Exception as e: say('pack problem',type(e).__name__)
+        good+=seen; say('packed files right',good,'of',tot)
+    say('END verify'); sys.exit(0)
 def there(r):   # still on Drive right now
     a=r['at']
     if '::' in a: return D.get('_small_files_packed/'+a.split('::')[0],0)>0
