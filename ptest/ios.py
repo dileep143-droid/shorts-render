@@ -31,7 +31,11 @@ def until(s,t=70):
         except Exception as e: err=str(e)[:100]
         time.sleep(.2)
     return None
-name=x['name']+' iOS '+re.sub(r'.*iOS-','',r); L=until("typeof R!='undefined'&&!!R&&cur>=0&&V.some(v=>v.ready)"); w.find_element('id','p').click(); S=until("au.currentTime>.15&&!V[on].paused&&V[on].currentTime>0")
+name=x['name']+' iOS '+re.sub(r'.*iOS-','',r); L=until("typeof R!='undefined'&&!!R&&cur>=0&&V.some(v=>v.ready)"); D=lambda:J("JSON.stringify({cur,want,btn:document.getElementById('p').textContent,au:[au.readyState,au.paused,au.currentTime,au.error&&au.error.code+' '+au.error.message,au.networkState],V:V.map(v=>[v.i,v.ready,v.readyState,v.paused,v.currentTime]),err:LOG.err,ev:window.EV})")
+w.execute_script("window.EV=[];['play','playing','pause','waiting','stalled','error','ended'].forEach(n=>au.addEventListener(n,()=>EV.push(n+' '+au.currentTime.toFixed(2))));document.getElementById('p').addEventListener('click',e=>EV.push('tap trusted '+e.isTrusted),true)")
+w.find_element('id','p').click(); time.sleep(1); print('RESULT-DIAG after 1 s',D(),flush=True); time.sleep(4); print('RESULT-DIAG after 5 s',D(),flush=True)
+if J("au.paused||au.currentTime<.1"): w.find_element('id','p').click(); time.sleep(3); print('RESULT-DIAG second tap',D(),flush=True)
+S=until("au.currentTime>.15&&!V[on].paused&&V[on].currentTime>0")
 time.sleep(12); a=J("[au.currentTime,cur,LOG.wait]"); w.execute_script("[...document.querySelectorAll('.l')].find(b=>b.dataset.l=='hi').click()"); H=until("lang=='hi'&&!au.paused&&!au.muted&&!V[on].paused&&V[on].currentTime>0"); time.sleep(4); w.execute_script('seek(.75)'); time.sleep(.5); K=until("!au.paused&&!V[on].paused&&V[on].ready"); E=until("au.ended",40)
 z=J("({last:cur==R.n-1,w:LOG.wait,rt:LOG.retry,st:LOG.status,sync:LOG.sync.slice().sort((a,b)=>a-b)[Math.floor(LOG.sync.length/2)],ua:navigator.userAgent,vw:V[on].videoWidth})"); w.save_screenshot('shot.png')
 print('RESULT',name,sys.argv[1:],'| loaded',L,'| playing',S,'| after 12 s',a,'| Hindi',H,'| skip',K,'| ended',E,'|',z,flush=True); w.quit(); sys.exit(0 if E is not None and S is not None else 1)
