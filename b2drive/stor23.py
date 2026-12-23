@@ -49,7 +49,7 @@ if MODE.startswith('b2'):
     say('to copy in this part',len(U),f"{sum(k[0][1] for k in U)/1e9:.2f} GB")
     DEST=f'{ROOT}B2_BACKUP/{TEST}B2_OLDVERSIONS_20261223'
     def get(u):
-        (key,sz),v=u; f=v[0]; s=h(f); st,ex=os.path.splitext(f['fileName']); rel=f"{f['bucket']}/{st}-v{f['uploadTimestamp']}{ex}"
+        (key,sz),v=u; f=v[0]; s=h(f); st,ex=os.path.splitext(f['fileName']); rel=f"{f['bucket']}/{st}-v{f['uploadTimestamp']}_{f['fileId'][-6:]}_{(s or 'x')[:8]}{ex}"
         for i in range(6):
             try:
                 r=urllib.request.urlopen(urllib.request.Request(au['downloadUrl']+'/b2api/v2/b2_download_file_by_id?fileId='+f['fileId'],headers={'Authorization':tok['t']}),timeout=180); p=W+'f/'+rel; os.makedirs(os.path.dirname(p),exist_ok=True); H=hashlib.sha1(); n=0
