@@ -24,14 +24,35 @@ for f in os.listdir('/tmp/idx'):
         r=json.loads(l)
         if r.get('proven') and r.get('md5'): P[r['id']]=r
 MD=collections.defaultdict(str)   # (md5,size) that exist on Drive right now
-def dl(p):
-    o=subprocess.run(['rclone','lsjson','-R','--files-only','--hash','--no-modtime','--no-mimetype','--fast-list',ROOT+p],capture_output=True); assert o.returncode==0,'drive list failed'; return p,json.loads(o.stdout)
-with TP(2) as x:
-    for p,X in x.map(dl,['BuBu TV Archive','B2_BACKUP']):
-        for d in X:
-            h=(d.get('Hashes') or {}).get('md5')
-            if h: MD[(h,d['Size'])]=p+'/'+d['Path']
-        say('Drive files read',len(X))
+def lj(p,deep):
+    for t in range(3):
+        o=subprocess.run(['rclone','lsjson',*(['-R'] if deep else []),'--files-only','--hash','--no-modtime','--no-mimetype','--checkers','16','--drive-pacer-min-sleep','20ms',ROOT+p],capture_output=True)
+        if o.returncode==0: return p,json.loads(o.stdout)
+        time.sleep(20)
+    raise SystemExit('RESULT drive list failed, nothing deleted')
+def subs(p):
+    o=subprocess.run(['rclone','lsf','--dirs-only',ROOT+p],capture_output=True,text=True); assert o.returncode==0; return [p+'/'+x.rstrip('/') for x in o.stdout.splitlines() if x.strip()]
+parts=[]; flat=['BuBu TV Archive','B2_BACKUP']
+for r0 in list(flat):
+    for d1 in subs(r0):   # big folders are split two levels deeper so that nothing is one long silent listing
+        a=subs(d1)
+        if len(a)<2: parts.append(d1); continue
+        flat.append(d1)
+        for d2 in a:
+            b=subs(d2) if d2.rsplit('/',1)[1] in('s2work','R2','prod1','clips') else []
+            if len(b)<2: parts.append(d2)
+            else: flat.append(d2); parts+=b
+say('Drive folders to read',len(parts),'+',len(flat)); nf=[0,0]
+def takein(z):
+    p,X=z; nf[0]+=1; nf[1]+=len(X)
+    for d in X:
+        h=(d.get('Hashes') or {}).get('md5')
+        if h: MD[(h,d['Size'])]=p+'/'+d['Path']
+    if nf[0]%25==0: say('folders read',nf[0],'files',nf[1])
+with TP(6) as x:
+    for z in x.map(lambda p:lj(p,False),flat): takein(z)
+    for z in x.map(lambda p:lj(p,True),parts): takein(z)
+say('Drive files read',nf[1])
 K=listing(); say('R2 work files now',len(K),f"{sum(k['Size'] for k in K)/1e9:.2f} GB",'| list calls',pages[0],'| proof records',len(P))
 OK=[];NO=collections.Counter();NOB=0; WEEK=0
 for k in K:
