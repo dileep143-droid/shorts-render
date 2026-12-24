@@ -13,14 +13,14 @@ HEAD='''import glob,json,os,time,sys
 F=sorted(glob.glob('/tmp/w/*.wav')); LG=lambda f:os.path.basename(f).split('_')[0]; W='/tmp/out/'
 def save(name,R,load,t): json.dump(dict(engine=name,load=load,seconds=t,text=R),open(W+name+'.json','w'),ensure_ascii=False); print(name,'clips',len(R),'load',round(load),'run',round(t),flush=True)
 '''
-open('/tmp/whisper.py','w').write(HEAD+'''
+open('/tmp/run_whisper.py','w').write(HEAD+'''
 from faster_whisper import WhisperModel
 t=time.time(); m=WhisperModel('large-v3',device='cpu',compute_type='int8',cpu_threads=4); L=time.time()-t; t=time.time(); R={}
 import random; G=list(F); random.Random(1).shuffle(G)
 for f in G:
     R[os.path.basename(f)[:-4]]=' '.join(x.text for x in m.transcribe(f,language=LG(f),beam_size=1,condition_on_previous_text=False,without_timestamps=True)[0]); save('whisper',R,L,time.time()-t)
 ''')
-open('/tmp/nemo.py','w').write(HEAD+'''
+open('/tmp/run_nemo.py','w').write(HEAD+'''
 import torch,nemo.collections.asr as A
 t=time.time(); m=A.models.ASRModel.restore_from('/tmp/multi.nemo',map_location='cuda' if torch.cuda.is_available() else 'cpu'); m.eval(); m.freeze(); L=time.time()-t
 def txt(o):
@@ -33,7 +33,7 @@ for dec in ('ctc','rnnt'):
         save('indic_'+dec,R,L,time.time()-t)
     except Exception as e: import traceback; traceback.print_exc()
 ''')
-open('/tmp/omni.py','w').write(HEAD+'''
+open('/tmp/run_omni.py','w').write(HEAD+'''
 from omnilingual_asr.models.inference.pipeline import ASRInferencePipeline
 N=dict(te='tel_Telu',hi='hin_Deva',ta='tam_Taml',kn='kan_Knda',ml='mal_Mlym')
 for card in ('omniASR_CTC_1B_v2',):
@@ -43,13 +43,13 @@ for card in ('omniASR_CTC_1B_v2',):
         save(card,R,L,time.time()-t); del p
     except Exception as e: import traceback; traceback.print_exc()
 ''')
-def whisper(): sh('uv venv -q --python 3.11 /tmp/vw && uv pip install -q --python /tmp/vw/bin/python faster-whisper'); sh('/tmp/vw/bin/python /tmp/whisper.py',7200)
+def whisper(): sh('uv venv -q --python 3.11 /tmp/vw && uv pip install -q --python /tmp/vw/bin/python faster-whisper'); sh('/tmp/vw/bin/python /tmp/run_whisper.py',7200)
 def nemo():
     sh('wget -q -O /tmp/multi.nemo https://objectstore.e2enetworks.net/indicconformer/models/indicconformer_stt_multi_hybrid_rnnt_600m.nemo; ls -la /tmp/multi.nemo')
     sh('sudo apt-get install -y -q libsndfile1 sox > /dev/null 2>&1; uv venv -q --python 3.10 /tmp/vn && uv pip install -q --python /tmp/vn/bin/python "setuptools<70" wheel Cython packaging "numpy<2" torch==2.4.1 torchaudio==2.4.1 && uv pip install -q --python /tmp/vn/bin/python --no-build-isolation-package youtokentome "nemo_toolkit[asr] @ git+https://github.com/AI4Bharat/NeMo.git@nemo-v2" "huggingface_hub<0.24" "transformers<4.45"')
-    sh('/tmp/vn/bin/python /tmp/nemo.py',env={'CUDA_VISIBLE_DEVICES':'1' if os.path.exists('/dev/nvidia1') else '0'})
+    sh('/tmp/vn/bin/python /tmp/run_nemo.py',env={'CUDA_VISIBLE_DEVICES':'1' if os.path.exists('/dev/nvidia1') else '0'})
 def omni():
-    sh('sudo apt-get install -y -q libsndfile1 > /dev/null 2>&1; uv venv -q --python 3.11 /tmp/vo && uv pip install -q --python /tmp/vo/bin/python --torch-backend cpu omnilingual-asr'); sh('/tmp/vo/bin/python /tmp/omni.py',4000)
+    sh('sudo apt-get install -y -q libsndfile1 > /dev/null 2>&1; uv venv -q --python 3.11 /tmp/vo && uv pip install -q --python /tmp/vo/bin/python --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu --extra-index-url https://fair.pkg.atmeta.com/fairseq2/whl/pt2.8.0/cpu torch==2.8.0+cpu torchaudio==2.8.0+cpu omnilingual-asr'); sh('/tmp/vo/bin/python /tmp/run_omni.py',4000)
 def safe(f):
     try: f()
     except Exception as e: print(f.__name__,type(e).__name__,str(e)[:300],flush=True)
