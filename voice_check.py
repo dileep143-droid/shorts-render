@@ -1,6 +1,6 @@
 import subprocess,os,glob,json,time,threading,tarfile
 os.makedirs('/tmp/out',exist_ok=True); W='/tmp/out/'; T0=time.time()
-def sh(c,t=2400,env=None):
+def sh(c,t=5400,env=None):
     r=subprocess.run(c,shell=True,capture_output=True,text=True,timeout=t,env={**os.environ,**(env or {})}); print(round(time.time()-T0),'$',c[:110],'rc',r.returncode,'\n',(r.stdout[-700:]+r.stderr[-1500:]) if r.returncode else r.stdout[-300:],flush=True); return r.returncode
 import sys,io; from google.oauth2.credentials import Credentials; from googleapiclient.discovery import build; from googleapiclient.http import MediaIoBaseDownload,MediaFileUpload
 c=json.loads(os.environ['DRIVE_LANE']); d=build('drive','v3',credentials=Credentials(None,refresh_token=c['refresh_token'],token_uri='https://oauth2.googleapis.com/token',client_id=c['client_id'],client_secret=c['client_secret'],scopes=['https://www.googleapis.com/auth/drive.file']),cache_discovery=False)
@@ -53,6 +53,20 @@ def omni():
 def safe(f):
     try: f()
     except Exception as e: print(f.__name__,type(e).__name__,str(e)[:300],flush=True)
-safe(nemo); n=0
-for f in glob.glob(W+'*.json'): d.files().create(body=dict(name=f'asrchk_{TAG}_'+os.path.basename(f),parents=[c['folder']]),media_body=MediaFileUpload(f),fields='id').execute(); n+=1; print('saved',os.path.basename(f),flush=True)
-print('ALL END',round(time.time()-T0)); sys.exit(0 if n==2 else 1)
+SAVED=set()
+def up(f):   # fresh Drive connection for every upload: the first one is stale after a long check
+    for i in range(6):
+        try:
+            D=build('drive','v3',credentials=Credentials(None,refresh_token=c['refresh_token'],token_uri='https://oauth2.googleapis.com/token',client_id=c['client_id'],client_secret=c['client_secret'],scopes=['https://www.googleapis.com/auth/drive.file']),cache_discovery=False)
+            nm=f'asrchk_{TAG}_'+os.path.basename(f)
+            if not D.files().list(q=f"name='{nm}' and trashed=false",fields='files(id)').execute()['files']: D.files().create(body=dict(name=nm,parents=[c['folder']]),media_body=MediaFileUpload(f),fields='id').execute(num_retries=3)
+            SAVED.add(f); print('saved',os.path.basename(f),flush=True); return
+        except Exception as e: print('upload retry',type(e).__name__,flush=True); time.sleep(10*(i+1))
+def watch():
+    while True:
+        time.sleep(20)
+        for f in glob.glob(W+'*.json'):
+            if f not in SAVED and time.time()-os.path.getmtime(f)>15: up(f)
+threading.Thread(target=watch,daemon=True).start(); safe(nemo); t9=time.time()
+while len(SAVED)<len(glob.glob(W+'*.json')) and time.time()-t9<600: time.sleep(5)
+print('ALL END',round(time.time()-T0)); sys.stdout.flush(); os._exit(0 if len(SAVED)==2 else 1)
