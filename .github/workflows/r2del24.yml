@@ -5,7 +5,7 @@ on:
     inputs:
       mode: {required: true, default: "r2"}
       limit: {required: false, default: ""}
-concurrency: {group: "r2del24"}
+concurrency: {group: "r2del24-${{ inputs.limit }}"}
 permissions: {contents: read}
 jobs:
   run:
