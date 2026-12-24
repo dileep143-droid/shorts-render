@@ -1,0 +1,19 @@
+name: voice-check
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 'bundle name on Drive', required: true }
+permissions:
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DRIVE_LANE: ${{ secrets.DRIVE_LANE }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; sudo apt-get update -q > /dev/null; sudo apt-get install -y -q ffmpeg libsndfile1 sox > /dev/null; pip install -q google-api-python-client google-auth > /dev/null; python voice_check.py "$TAG"
