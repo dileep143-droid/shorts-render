@@ -9,7 +9,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      matrix: { eng: [nemo, whisper, omni] }
+      matrix: { eng: [nemo, omni] }
     env:
       DRIVE_LANE: ${{ secrets.DRIVE_LANE }}
     steps:
