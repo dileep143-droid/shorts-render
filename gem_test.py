@@ -6,7 +6,7 @@ R={}; f='/tmp/v.mp4'
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     b=p.chromium.launch(headless=True)
-    for k in (2,3):   # one after another, one worker; stops if the site refuses
+    for k in (int(sys.argv[1]),):   # one after another, one worker; stops if the site refuses
         r=R[str(k)]={}; t0=time.time()
         try:
             open(f,'wb').write(get(f'gemt_m{k}.mp4')); TXT=get(f'gemt_m{k}.txt').decode('utf-8-sig'); x=b.new_context(locale='en-US'); g=x.new_page(); g.goto('https://gemini.google.com/app',timeout=40000); g.wait_for_timeout(5000)
@@ -26,11 +26,11 @@ with sync_playwright() as p:
             for i in range(35):
                 g.wait_for_timeout(4000); t=g.inner_text('body')
                 if t.count('DONE')>TXT.count('DONE') or (i>7 and not g.locator('button[aria-label*="Stop"]').count()): break
-            r['answer']=t[-12000:]; r['sec']=round(time.time()-t0); g.screenshot(path='/tmp/s.png'); x.close(); print(k,'answer',len(t),r['sec'],flush=True)
+            r['answer']=t[-12000:]; r['sec']=round(time.time()-t0); g.screenshot(path='/tmp/s.png'); x.close(); r['t0']=t0; r['t1']=time.time(); print(k,'answer',len(t),r['sec'],flush=True)
             if re.search('limit|unusual traffic|captcha|not a robot',t.split('Gemini said')[-1],re.I): r['stop']=1; print('site limit - stopping'); break
         except Exception as e:
             r['error']=type(e).__name__+' '+str(e)[:200]; print(k,'error',type(e).__name__,flush=True); g.screenshot(path='/tmp/s.png')
         time.sleep(8)
     b.close()
 if os.path.exists('/tmp/s.png'): R['shot']=base64.b64encode(open('/tmp/s.png','rb').read()).decode()
-json.dump(R,open('/tmp/r.json','w')); d.files().create(body=dict(name='gemt_result.json',parents=[c['folder']]),media_body=MediaFileUpload('/tmp/r.json'),fields='id').execute(num_retries=3); print('END')
+json.dump(R,open('/tmp/r.json','w')); d.files().create(body=dict(name=f'gemt_result_{sys.argv[1]}.json',parents=[c['folder']]),media_body=MediaFileUpload('/tmp/r.json'),fields='id').execute(num_retries=3); print('END')
