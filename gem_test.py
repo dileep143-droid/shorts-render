@@ -18,9 +18,9 @@ try:
         g.wait_for_timeout(14000); t=g.inner_text('body'); R['up']=t[-600:]; print('uploaded',len(t))
         ed=g.locator('div[contenteditable=true]').first; ed.click(); g.keyboard.insert_text(TXT); g.wait_for_timeout(2500); g.keyboard.press('Enter')
         for i in range(45):
-            g.wait_for_timeout(4000); t=g.inner_text('body').split(TXT.strip()[-25:])[-1]
-            if 'DONE' in t: break
-        R['answer']=t[-9000:]; print('answer length',len(t),'DONE' in t); g.screenshot(path='/tmp/s.png'); b.close()
+            g.wait_for_timeout(4000); t=g.inner_text('body')
+            if t.count('DONE')>(1 if 'write DONE' in t else 0) or (i>4 and not g.locator('button[aria-label*="Stop"]').count()): break
+        R['answer']=t[-12000:]; print('answer length',len(t),'DONE' in t); g.screenshot(path='/tmp/s.png'); b.close()
     
 except Exception as e: R['error']=type(e).__name__+' '+str(e)[:300]; print('error',type(e).__name__)
 if os.path.exists('/tmp/s.png'): R['shot']=base64.b64encode(open('/tmp/s.png','rb').read()).decode()
