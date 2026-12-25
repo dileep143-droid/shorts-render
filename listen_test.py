@@ -17,10 +17,10 @@ open('/tmp/run_whisper.py','w').write(HEAD+'''
 import torch,soundfile as sf
 from transformers import WhisperForConditionalGeneration as M,WhisperProcessor as P
 t=time.time(); n='vasista22/whisper-telugu-medium'; p=P.from_pretrained(n); m=M.from_pretrained(n).eval(); torch.set_num_threads(4); L=time.time()-t; t=time.time(); R={}
-ids=p.get_decoder_prompt_ids(language='te',task='transcribe'); m.generation_config.forced_decoder_ids=None; m.config.forced_decoder_ids=ids; m.generation_config.suppress_tokens=[]; m.config.suppress_tokens=[]
+from transformers import GenerationConfig as GC; m.generation_config=GC.from_pretrained('openai/whisper-medium'); m.config.forced_decoder_ids=None; m.config.suppress_tokens=None; m.config.begin_suppress_tokens=None
 for f in F:
     x=p(sf.read(f)[0],sampling_rate=16000,return_tensors='pt').input_features
-    with torch.inference_mode(): o=m.generate(x,forced_decoder_ids=ids,max_new_tokens=220,num_beams=1)
+    with torch.inference_mode(): o=m.generate(x,language='te',task='transcribe',max_new_tokens=220,num_beams=1)
     R[os.path.basename(f)[:-4]]=p.batch_decode(o,skip_special_tokens=True)[0]
 save('whisperte',R,L,time.time()-t)
 ''')
