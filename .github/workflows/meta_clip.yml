@@ -1,0 +1,29 @@
+name: meta-clip
+
+run-name: meta-worker ${{ inputs.job }}
+
+# 7 Dec 2026 owner: the 10 new Meta accounts (23-32) run their AI-lane workers HERE, max 10 at once, never on Kaggle.
+# Same worker as night-runner; PUBLIC_LOG=1 -> this public log shows counts only (no names, prompts, links or answers).
+# run-name must stay exactly "meta-worker <cfg key>": lane.py finds its run by that title.
+
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: 'name of the worker settings file on Drive', required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  work:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      PUBLIC_LOG: "1"
+      DRIVE_LANE: ${{ secrets.DRIVE_LANE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q playwright==1.48.0 google-api-python-client google-auth > /dev/null && python -m playwright install --with-deps chromium > /dev/null 2>&1
+      - run: python meta_worker_clip.py "${{ inputs.job }}"
