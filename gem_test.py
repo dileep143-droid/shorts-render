@@ -15,12 +15,12 @@ try:
             m=g.locator('button,[role=menuitem]').filter(has_text=re.compile('Upload files|Upload',re.I)).last
             with g.expect_file_chooser(timeout=9000) as fc: m.click(timeout=8000)
             fc.value.set_files(f)
-        g.wait_for_timeout(7000); t=g.inner_text('body'); R['up']=t[-600:]; print('uploaded',len(t))
+        g.wait_for_timeout(14000); t=g.inner_text('body'); R['up']=t[-600:]; print('uploaded',len(t))
         ed=g.locator('div[contenteditable=true]').first; ed.click(); g.keyboard.insert_text(TXT); g.wait_for_timeout(2500); g.keyboard.press('Enter')
-        for i in range(18):
+        for i in range(45):
             g.wait_for_timeout(4000); t=g.inner_text('body').split(TXT.strip()[-25:])[-1]
             if 'DONE' in t: break
-        R['answer']=t[-2500:]; print('answer length',len(t),'DONE' in t); g.screenshot(path='/tmp/s.png'); b.close()
+        R['answer']=t[-9000:]; print('answer length',len(t),'DONE' in t); g.screenshot(path='/tmp/s.png'); b.close()
     
 except Exception as e: R['error']=type(e).__name__+' '+str(e)[:300]; print('error',type(e).__name__)
 if os.path.exists('/tmp/s.png'): R['shot']=base64.b64encode(open('/tmp/s.png','rb').read()).decode()
