@@ -1,0 +1,29 @@
+name: vtest_tmp
+on:
+  workflow_dispatch:
+    inputs:
+      api: {required: false, default: "34"}
+      nums: {required: false, default: "[6]"}
+permissions: {contents: read}
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        num: ${{ fromJSON(inputs.nums) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - run: pip install -q google-api-python-client google-auth pillow grpcio grpcio-tools > /dev/null
+      - run: python -u vtest_tmp/vmulti.py
+        env:
+          API: ${{ inputs.api }}
+          NUM: ${{ matrix.num }}
+          DRIVE_LANE: ${{ secrets.DRIVE_LANE }}
