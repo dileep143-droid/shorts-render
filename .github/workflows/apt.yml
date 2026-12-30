@@ -5,7 +5,7 @@ on:
     inputs:
       run_min: {required: false, default: "280"}
       only: {required: false, default: ""}
-      per: {required: false, default: "12"}
+      per: {required: false, default: "20"}
   schedule:
     - cron: "7,27,47 * * * *"
 concurrency: {group: apt, cancel-in-progress: false}
@@ -24,7 +24,7 @@ jobs:
         env:
           RUN_MIN: ${{ inputs.run_min || '280' }}
           ONLY: ${{ inputs.only }}
-          PER: ${{ inputs.per || '12' }}
+          PER: ${{ inputs.per || '20' }}
           SHARD: "143"
           ACCS: "1 4 6 8 10 12 14 16 18 20 22 24 26 29 44"
           LANE: 14QQVZp4WT03xJOYHSLsRJPwv4hG9MYcn
