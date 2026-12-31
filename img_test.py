@@ -20,7 +20,12 @@ with sync_playwright() as p:
             it,g,t,k=x
             try:I=g.evaluate(JS)
             except Exception:continue
-            if not I and time.time()-t<240:continue
+            if not I and time.time()-t<240:
+                if 75<time.time()-t<200 and it.get('r',0)<2 and time.time()-it.get('rt',0)>45 and '/prompt' in g.url+'/prompt':
+                    it['r']=it.get('r',0)+1;it['rt']=time.time()
+                    try:g.reload(wait_until='domcontentloaded')
+                    except Exception:pass
+                continue
             if I and x[3]<2:x[3]+=1;continue       # wait until the picture is really finished
             S=[]
             for j,(u,w,h) in enumerate(I[:4]):
