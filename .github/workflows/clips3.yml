@@ -1,0 +1,27 @@
+name: clips3
+run-name: clips ${{ github.event_name }}
+on:
+  workflow_dispatch:
+    inputs:
+      run_min: {required: false, default: "240"}
+      only: {required: false, default: ""}
+concurrency: {group: clips3, cancel-in-progress: false}
+permissions: {contents: read, actions: write}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 280
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: |
+          pip install -q google-api-python-client google-auth > /dev/null
+          export HOURS=$(python -c "print(round((${RUN_MIN}-6)/60,3))"); cd boss && python -u clip_ctl3.py
+        env:
+          RUN_MIN: ${{ inputs.run_min || '240' }}
+          CLIP_ONLY: ${{ inputs.only }}
+          CLIP_LANE: 1Mwu4pxevZJ2Z0QMOivk1o3dLAcqcSVE9
+          PYTHONUTF8: "1"
+          DRIVE_LANE: ${{ secrets.DRIVE_LANE }}
+          GITHUB_TOKEN: ${{ github.token }}
