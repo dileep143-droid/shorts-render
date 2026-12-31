@@ -1,6 +1,7 @@
 name: clips3
 run-name: clips ${{ github.event_name }}
 on:
+  schedule: [{cron: "9,39 * * * *"}]
   workflow_dispatch:
     inputs:
       run_min: {required: false, default: "240"}
