@@ -10,7 +10,7 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload, MediaIoBaseDownload
 
 LIST_S = float(os.environ.get("LANE_LIST_S", "20"))
-RECENT_H = float(os.environ.get("LANE_RECENT_H", "0"))   # 0 = the whole folder is listed
+RECENT_H = float(os.environ.get("LANE_RECENT_H", "0.5"))   # 0 = the whole folder is listed
 _R2_KEEP = re.compile(r"^s2work/ai_lane/workers/w\d+_")   # worker configs: written once, read once -> stay on R2
 
 
@@ -19,9 +19,8 @@ def drvwait26_(i, e):   # 26 Dec: Google's advice for 403/429: 2^n seconds plus 
     import random
     s = str(e)
     if "403" in s or "429" in s:
-        DRVWHY26_["last"] = time.time()
         r = (re.findall(r"'reason': '(\w+)'", s + str(getattr(e, "error_details", ""))) or [s[-160:]])[0]; DRVWHY26_[r] = DRVWHY26_.get(r, 0) + 1
-        if time.time() - DRVWHY26_.get("t", 0) > 60: DRVWHY26_["t"] = time.time(); print(time.strftime("%H:%M:%S"), "DRIVE SLOW DOWN", {k: v for k, v in DRVWHY26_.items() if k not in ("t", "last")}, flush=True)
+        if time.time() - DRVWHY26_.get("t", 0) > 60: DRVWHY26_["t"] = time.time(); print(time.strftime("%H:%M:%S"), "DRIVE SLOW DOWN", {k: v for k, v in DRVWHY26_.items() if k != "t"}, flush=True)
         time.sleep(min(2 ** i, 32) + random.random() * 4)
     else: time.sleep(min(2 * (i + 1), 12) + random.random())
 
@@ -36,7 +35,8 @@ def _creds():
     if j:
         d = json.loads(j)
     else:
-        raise SystemExit("DRIVE_LANE is not set")
+        D = "C:/Users/goddu/.eduorbex_drive/"
+        t = json.load(open(D + "token.json")); d = dict(t, folder=json.load(open(D + "lane.json"))["folder"])
     c = Credentials(None, refresh_token=d["refresh_token"], token_uri="https://oauth2.googleapis.com/token",
                     client_id=d["client_id"], client_secret=d["client_secret"], scopes=["https://www.googleapis.com/auth/drive.file"])
     return c, d["folder"]
@@ -92,7 +92,7 @@ class LaneS3:
 
     def _refresh(self, force=False):   # 26 Dec: whole-folder listings cost 10,000-21,000 of the 325,000 points a minute -> shared list, recent files only, and never again from page 1
         with self.L:
-            if not force and time.time() - self.t < LIST_S * (2.5 if time.time() - DRVWHY26_.get("last", 0) < 120 else 1): return   # 28 Dec: Google said "too many calls" in the last 2 minutes -> ask less often until it is quiet
+            if not force and time.time() - self.t < LIST_S: return
             now = time.time(); q = f"'{self.folder}' in parents and trashed=false"; first = not self.t or force
             g = time.gmtime; since = lambda t: " and modifiedTime > '" + time.strftime("%Y-%m-%dT%H:%M:%S", g(t)) + "'"
             fn = os.path.join(os.environ.get("LANE_IDX") or "-", "idx_" + self.folder + ".json")
