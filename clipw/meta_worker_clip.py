@@ -260,7 +260,7 @@ C_NOVIDEO = re.compile(r"(can.?t|cannot|unable to|not able to|don.?t have the ab
                        r"video (generation|creation|feature)s? (is |are )?(not|n.?t) (available|supported|enabled)|"
                        r"(isn.?t|is not|not yet) available for your account|"
                        r"i can only (create|make|generate) (images|pictures|photos)", re.I)
-C_REFUSED = re.compile(r"(can.?t|cannot|won.?t|unable to|not able to) (help with|create|make|generate) (that|this)|"
+C_REFUSED = re.compile(r"(can.?t|cannot|won.?t|unable to|not able to|couldn.?t|could not|wasn.?t able to) (help with|create|make|generate|produce) (that|this)|"
                        r"against (our|my|meta.?s) (policies|policy|guidelines)|violates?|not allowed to (create|generate)", re.I)
 def c_strip(page, prompt):
     p = page or ""
