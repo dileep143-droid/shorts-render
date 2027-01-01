@@ -53,7 +53,7 @@ def script(s,C,J,small=True,big=True):   # C = [[clip name, id, size, seconds]]
 def note(J,name,o):
     if not has('DRIVE_LANE',J['rep'],name):dr('DRIVE_LANE').files().create(body={'name':name,'parents':[J['rep']]},media_body=MediaIoBaseUpload(io.BytesIO(json.dumps(o).encode()),'application/json')).execute(num_retries=8)
 if __name__=='__main__':
-    J=json.load(io.BytesIO(dr('DRIVE_LANE').files().get_media(fileId=os.environ['JOB']).execute(num_retries=8)));N,K=int(os.environ['N']),int(os.environ['K']);T0=time.time();bigon=True
+    J=json.load(io.BytesIO(dr('DRIVE_LANE').files().get_media(fileId=os.environ['JOB']).execute(num_retries=8)));N,K=int(os.environ['N']),int(os.environ['K']);T0=time.time();bigon=False   # 2 Jan 2027 owner: no second copy of the originals, only the compressed clips are stored
     for i,(s,C) in enumerate(J['scripts']):
         if i%N!=K or time.time()-T0>5*3600:continue
         a,b=not has('DRIVE_LANE',J['rep'],f'cz_{s}.json'),bigon and not has('DRIVE_LANE',J['rep'],f'czbig_{s}.json')
