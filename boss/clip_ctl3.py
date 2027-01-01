@@ -46,6 +46,7 @@ for a in ACS:   # login files by exact name
 UA={a:json.loads(S.get_object(Bucket='drive',Key=f's2work/meta_tunnel/ua_{a}.json')['Body'].read())['ua'] for a in ACS if f's2work/meta_tunnel/ua_{a}.json' in S.idx and f's2work/meta_tunnel/session_{a}.json' in S.idx}
 put=lambda k,d:S.put_object(Bucket='drive',Key=k,Body=json.dumps(d,ensure_ascii=False).encode()); log('clips',len(ORDER),'accounts with login',len(UA)); T0=time.time(); lastr=0; lastl=0
 LIMIT=float(os.environ.get('HOURS','4.2'))*3600; halt=0; lasts=0
+SEENR={}
 while time.time()-T0<LIMIT:
   if time.time()-lasts>240:
     lasts=time.time()
@@ -58,7 +59,13 @@ while time.time()-T0<LIMIT:
     def rd1(q):   # ten results at the same time (31 Dec: one by one took many minutes)
         try:
             rk=f"s2work/ai_lane/{J[q]['nm']}/result.json"
-            return q,(json.loads(S.get_object(Bucket='drive',Key=rk)['Body'].read()) if S._find(rk) else None)
+            f=S._find(rk)
+            if not f: return q,None
+            c=SEENR.get(rk); mt=f.get('modifiedTime')
+            if c and mt and c[0]==mt: return q,c[1]   # unchanged since the last look: not asked again (1 Jan)
+            r=json.loads(S.get_object(Bucket='drive',Key=rk)['Body'].read())
+            if str(r.get('state','')) in('started','sent') and mt: SEENR[rk]=(mt,r)
+            return q,r
         except Exception as e: log('retry read',type(e).__name__); return q,{'state':'sent'}
     for q,r in TP.map(rd1,[q for q in ORDER if J[q]['st']=='wait']):   # answers
         j=J[q]
