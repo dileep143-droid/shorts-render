@@ -8,7 +8,7 @@ A step is WEAK only if
 - it does not help to understand the answer of this question,
 - it is a question or a half thought that is never answered, or a link between two steps is missing so that the student cannot see why the answer follows.
 A short, plain step is NOT weak. Most steps are good."""
-NEWR="""Rules for a new step: one or two very simple sentences, together at most 24 words; title at most 4 words; only facts that stand in FACTS, QUESTION, ANSWER or REASON; nothing added from your own knowledge; the same number of steps; the sentence must still fit what the drawing of this step shows (old sentence and labels tell you what it shows); the last step still says the right answer; no mention of a film, story or picture."""
+NEWR="""Rules for a new step: one or two very simple sentences, together at most 24 words; title at most 4 words; only facts that stand in FACTS, QUESTION, ANSWER or REASON; nothing added from your own knowledge; the same number of steps; the sentence must still fit what the drawing of this step shows (old sentence and labels tell you what it shows); the last step still says the right answer; no mention of a film, story or picture. Keep the exact subject words (province stays province, Act stays Act) and keep every number and its unit."""
 def block(it):
     o=[]
     for n,q in enumerate(it['Q'],1):
