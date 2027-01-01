@@ -11,7 +11,7 @@ class gh:
                 if i==5: raise
                 time.sleep(5*(i+1))
 W_='s2work/ai_lane/workers/'; SOUND='. Sound: only the natural sounds of the scene (wind, water, footsteps, birds, fire, crowd murmur without words). No human speech, no talking, no dialogue, no singing, no narration, no voice-over.'
-ACS=['45', '46', '47', '48', '49', '50', '52', '53', '54', '55', '56', '57', '58']; MAXN=int(os.environ.get('CLIP_MAX','0')); PER=int(os.environ.get('CLIP_PER','34')); MAXW=int(os.environ.get('CLIP_WORKERS','13')); ONLY=os.environ.get('CLIP_ONLY','')   # 31 Dec 2026 owner: 14 clip accounts, 10 workers on this account, 20 tabs
+ACS=['45', '46', '47', '48', '49', '50', '52', '53', '54', '55', '56', '57', '58', '43', '44']; MAXN=int(os.environ.get('CLIP_MAX','0')); PER=int(os.environ.get('CLIP_PER','34')); MAXW=int(os.environ.get('CLIP_WORKERS','15')); ONLY=os.environ.get('CLIP_ONLY','')   # 31 Dec 2026 owner: 14 clip accounts, 10 workers on this account, 20 tabs
 def log(*a): print(time.strftime('%H:%M:%S'),*a,flush=True)
 S=LaneS3(None,os.environ.get('CLIP_LANE') or None); S.tf=time.time(); FO=os.environ.get('CLIP_FOLDER','').strip()
 def ff(n,many=False):   # files of this program in the clips folder
