@@ -1,0 +1,26 @@
+name: cz
+run-name: cz ${{ inputs.part }}
+on:
+  workflow_dispatch:
+    inputs:
+      job: {required: true}
+      parts: {required: true}
+      part: {required: true}
+permissions: {contents: read}
+jobs:
+  cz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -q google-api-python-client google-auth && (which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)) && ffmpeg -version | head -1
+      - run: python -u cz/cz.py
+        env:
+          DRIVE_LANE: ${{ secrets.DRIVE_LANE }}
+          DRIVE_APP: ${{ secrets.DRIVE_APP }}
+          DRIVE_BIG: ${{ secrets.DRIVE_BIG }}
+          JOB: ${{ inputs.job }}
+          N: ${{ inputs.parts }}
+          K: ${{ inputs.part }}
