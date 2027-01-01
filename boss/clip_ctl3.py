@@ -74,7 +74,7 @@ while time.time()-T0<LIMIT:
             if s in('started','sent'):
                 if time.time()-j['t']<50*60: continue
                 s='CLIP TIMEOUT (worker)'
-            if s=='CLIP LINK' and r.get('saved'): j.update(st='ok',file=r['saved'],w=r.get('w'),h=r.get('h'),sec=r.get('sec'),mb=round(r.get('bytes',0)/1e6,1),sound=r.get('sound'),min=round((time.time()-j['t'])/60,1)); (Z['redo'].remove(q),j.clear(),j.update({'st':'new','try':0,'used':[]})) if q in Z.get('redo',[]) else None; continue
+            if s=='CLIP LINK' and r.get('saved'): Z.setdefault('nobox',{}).pop(j['a'],None); Z.setdefault('nv',{}).pop(j['a'],None); j.update(st='ok',file=r['saved'],w=r.get('w'),h=r.get('h'),sec=r.get('sec'),mb=round(r.get('bytes',0)/1e6,1),sound=r.get('sound'),min=round((time.time()-j['t'])/60,1)); (Z['redo'].remove(q),j.clear(),j.update({'st':'new','try':0,'used':[]})) if q in Z.get('redo',[]) else None; continue
             if re.search('quota|CLIP_LIMITED',s):   # 31 Dec: only Meta's own words "you reached your limit" count
                 try: pg=S.get_object(Bucket='drive',Key=f"s2work/ai_lane/{j['nm']}/page_full.txt")['Body'].read().decode('utf8','ignore')
                 except Exception: pg=''
@@ -85,10 +85,17 @@ while time.time()-T0<LIMIT:
                     except Exception as e: log('retry',type(e).__name__)
                     continue
             if re.search('quota|CLIP_LIMITED',s): Z['off'][j['a']]=time.time()+9e8; j['st']='new'; log('account',j['a'],'video limit: not started again (owner 31 Dec)'); continue
-            if re.search('LOGGED|NO_VIDEO|no_video|CHECKPOINT',s): Z['off'][j['a']]=time.time()+9e8; j['st']='new'; log('account',j['a'],s[:50],'- needs the owner'); continue
+            if re.search('NO_VIDEO|no_video',s):   # 1 Jan: one clip's answer 'can't make videos' is not an account stop; 5 workers in a row = look at it
+                f=Z.setdefault('nv',{})
+                if Z['off'].get(j['a'],0)<time.time(): f[j['a']]=f.get(j['a'],0)+1; Z['off'][j['a']]=time.time()+(900 if f[j['a']]<5 else 9e8); log('account',j['a'],'says no video, rests 15 min, time',f[j['a']]); j['try']+=1; j['why']='no video'
+                j['st']='new' if j['try']<3 else 'aside'
+                try: put(f"{W_}w{j['a']}/STOP_{r.get('worker')}",{}); S.delete_object(Bucket='drive',Key=f"s2work/clips/accounts/{j['a']}.json")
+                except Exception as e: log('retry',type(e).__name__)
+                continue
+            if re.search('LOGGED|CHECKPOINT',s): Z['off'][j['a']]=time.time()+9e8; j['st']='new'; log('account',j['a'],s[:50],'- needs the owner'); continue
             if 'NO PROMPT BOX' in s or 'account stop' in s:   # 25 Dec: the page had no writing box: account rests 1 hour, second time it waits for the owner; not the clip's fault
                 f=Z.setdefault('nobox',{}); 
-                if Z['off'].get(j['a'],0)<time.time(): f[j['a']]=f.get(j['a'],0)+1; Z['off'][j['a']]=time.time()+(3600 if f[j['a']]<2 else 9e8); log('account',j['a'],'no writing box,','rests 1 hour' if f[j['a']]<2 else 'needs the owner')
+                if Z['off'].get(j['a'],0)<time.time(): f[j['a']]=f.get(j['a'],0)+1; Z['off'][j['a']]=time.time()+(900 if f[j['a']]<8 else 9e8); log('account',j['a'],'no writing box,','rests 15 min' if f[j['a']]<8 else 'needs the owner')
                 j['st']='new'; continue
             j['try']+=1; j['why']=r.get('bad') or s; j['st']='new' if j['try']<3 else 'aside'; log('a clip','again' if j['st']=='new' else 'SET ASIDE')
         elif time.time()-j['t']>75*60: j['st']='new'; j['try']+=1; log('no answer from a worker, sent again')
