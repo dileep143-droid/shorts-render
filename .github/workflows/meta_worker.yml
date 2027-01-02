@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 330
     env:
       PUBLIC_LOG: "1"
-      DRIVE_LANE: ${{ secrets.DRIVE_LANE }}
+      DRIVE_LANE: ${{ secrets.DRIVE_BIG }}
       LANE_LIST_S: "60"
     steps:
       - uses: actions/checkout@v4
