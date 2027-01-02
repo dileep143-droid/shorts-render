@@ -57,7 +57,7 @@ def film(f):
         h=hashlib.md5(b).hexdigest()
         for k in range(2):   # at most two tries for each file
             puts+=1
-            try:r=requests.put(u,data=bytes(b),headers={'Content-Type':t,'Cache-Control':'public, max-age=86400'},timeout=900);e=f'answer {r.status_code}';ok=r.status_code==200 and r.headers.get('ETag','').strip('"')==h
+            try:r=requests.put(u,data=memoryview(b),headers={'Content-Type':t,'Cache-Control':'public, max-age=86400'},timeout=900);e=f'answer {r.status_code}';ok=r.status_code==200 and r.headers.get('ETag','').strip('"')==h
             except Exception as x:ok=False;e=type(x).__name__
             if ok:break
             time.sleep(10)
@@ -80,4 +80,4 @@ def work():
             RES[f['s']]=r;print(f['s'],'ok' if 'mb' in r else 'NOT',r.get('mb'),r.get('sec'),round(time.time()-t00),flush=True)
             try:report()
             except Exception as e:print('report',type(e).__name__)
-H=[threading.Thread(target=work) for _ in range(4)];[h.start() for h in H];[h.join() for h in H];RES['end']=1;report();print('end',len(RES))
+H=[threading.Thread(target=work) for _ in range(8)];[h.start() for h in H];[h.join() for h in H];RES['end']=1;report();print('end',len(RES))
