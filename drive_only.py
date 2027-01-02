@@ -39,7 +39,7 @@ def _creds():
         t = json.load(open(D + "token.json")); d = dict(t, folder=json.load(open(D + "lane.json"))["folder"])
     c = Credentials(None, refresh_token=d["refresh_token"], token_uri="https://oauth2.googleapis.com/token",
                     client_id=d["client_id"], client_secret=d["client_secret"], scopes=["https://www.googleapis.com/auth/drive.file"])
-    return c, d["folder"]
+    return c, d.get("folder")   # the two new Drives have no default folder: it always comes with the job
 
 
 class LaneS3:
