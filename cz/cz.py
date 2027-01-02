@@ -15,7 +15,14 @@ def enc(i,o,sec):
     if r.returncode:return r.stderr[-200:]
     q=sp.run(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',o],capture_output=True,text=True).stdout.strip();full=float(sp.run(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',i],capture_output=True,text=True).stdout.strip())
     return '' if q and abs(float(q)-min(sec,full))<.35 else f'length {q} wanted {sec} of {full}'
-def has(n,f,name):return dr(n).files().list(q=f"name='{name}' and '{f}' in parents and trashed=false",fields='files(id,size,md5Checksum)').execute(num_retries=8)['files']
+def X(r):   # too many requests at Drive: wait and ask again, up to ~15 minutes
+    import random
+    for k in range(20):
+        try:return r.execute(num_retries=4)
+        except Exception as e:
+            if k==19 or not re.search('uota|rateLimit|timed out|50[0-9]',str(e)):raise
+            time.sleep(random.uniform(20,65))
+def has(n,f,name):return X(dr(n).files().list(q=f"name='{name}' and '{f}' in parents and trashed=false",fields='files(id,size,md5Checksum)'))['files']
 def up(n,f,path,name):
     for x in has(n,f,name):
         if x.get('md5Checksum')==md(path):return True
@@ -31,7 +38,7 @@ def script(s,C,J,small=True,big=True):   # C = [[clip name, id, size, seconds]]
     t0=time.time();w=f'/tmp/{s}';shutil.rmtree(w,ignore_errors=True);os.makedirs(w+'/a');os.makedirs(w+'/b')
     def get(c):
         for k in range(4):
-            open(f'{w}/a/{c[0]}.mp4','wb').write(dr('DRIVE_LANE').files().get_media(fileId=c[1]).execute(num_retries=8))
+            open(f'{w}/a/{c[0]}.mp4','wb').write(X(dr('DRIVE_LANE').files().get_media(fileId=c[1])))
             if os.path.getsize(f'{w}/a/{c[0]}.mp4')==c[2]:return ''
         return 'download'
     with TP(6) as e:G=list(e.map(get,C))
@@ -51,7 +58,7 @@ def script(s,C,J,small=True,big=True):   # C = [[clip name, id, size, seconds]]
         os.remove(p)
     shutil.rmtree(w);return dict(n=len(C),bad=bad,small=r.get('b'),big=r.get('a'),sec=[round(t1-t0),round(t2-t1),round(time.time()-t2)])
 def note(J,name,o):
-    if not has('DRIVE_LANE',J['rep'],name):dr('DRIVE_LANE').files().create(body={'name':name,'parents':[J['rep']]},media_body=MediaIoBaseUpload(io.BytesIO(json.dumps(o).encode()),'application/json')).execute(num_retries=8)
+    if not has('DRIVE_LANE',J['rep'],name):X(dr('DRIVE_LANE').files().create(body={'name':name,'parents':[J['rep']]},media_body=MediaIoBaseUpload(io.BytesIO(json.dumps(o).encode()),'application/json')))
 if __name__=='__main__':
     J=json.load(io.BytesIO(dr('DRIVE_LANE').files().get_media(fileId=os.environ['JOB']).execute(num_retries=8)));N,K=int(os.environ['N']),int(os.environ['K']);T0=time.time();bigon=False   # 2 Jan 2027 owner: no second copy of the originals, only the compressed clips are stored
     for i,(s,C) in enumerate(J['scripts']):
