@@ -1,0 +1,13 @@
+name: pcut4
+on: {workflow_dispatch: {inputs: {parts: {required: true}, n: {required: true}}}}
+permissions: {contents: read}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: {fail-fast: false, matrix: {part: "${{ fromJSON(inputs.parts) }}"}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pillow google-api-python-client google-auth > /dev/null; which ffmpeg > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null)
+      - run: python pcut/pcut4.py
+        env: {DRIVE_APP: "${{ secrets.DRIVE_APP }}", PART: "${{ matrix.part }}", PARTS: "${{ inputs.n }}", FOLDER: 1K_nuDkKGb22uKAMwxemXalh-Oyc65olE}
