@@ -26,8 +26,8 @@ jobs:
           PER: ${{ inputs.per || '12' }}
           SHARD: "143"
           ACCS: "28 37 45 57 4 6 25 39 17 18 22 23 15 43 50"
-          LANE: 1a4NIMkOHsJ1NBmzWYOtppBsGAQXThbCz
-          OUTF: 1kBd2_zgDkAVKetihXgdKCljfwBSNyawe
+          LANE: 1lPG_HNBTkN7ChE6KuRhfz7PQONtpUZ_-
+          OUTF: 1vP2nZJELbcpk5s4e2yGeCuTcaDknJoVC
           PYTHONUTF8: "1"
-          DRIVE_LANE: ${{ secrets.DRIVE_LANE }}
+          DRIVE_LANE: ${{ secrets.DRIVE_BIG }}
           GITHUB_TOKEN: ${{ github.token }}
