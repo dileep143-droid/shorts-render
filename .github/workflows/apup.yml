@@ -1,0 +1,23 @@
+name: apup
+run-name: apup ${{ inputs.part }}
+on:
+  workflow_dispatch:
+    inputs:
+      parts: {required: true}
+      part: {required: true}
+permissions: {contents: read}
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -q google-api-python-client google-auth requests
+      - run: python -u apup/apup.py
+        env:
+          DRIVE_LANE: ${{ secrets.DRIVE_LANE }}
+          DRIVE_APP: ${{ secrets.DRIVE_APP }}
+          N: ${{ inputs.parts }}
+          K: ${{ inputs.part }}
